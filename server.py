@@ -183,29 +183,36 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
             recovered = _verify_signed_session(token)
             if recovered:
                 rec_uid, rec_preview = recovered
-                target = conn.execute("SELECT id FROM users WHERE id = ?", (rec_uid,)).fetchone()
-                if not target and rec_preview:
+                target_uid = 0
+                if rec_preview:
                     target = conn.execute(
                         "SELECT id FROM users WHERE username = 'wellness_demo' AND role = 'wellness_team'"
                     ).fetchone()
-                if not target and not rec_preview:
-                    now = datetime.now()
-                    now_str = now.strftime("%Y-%m-%d %H:%M")
-                    exp_str = (now + timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
-                    tag = secrets.token_hex(3)
-                    cur = conn.execute(
-                        """
-                        INSERT INTO users (
-                            username, email, password_hash, display_name, role, campus_id, interests,
-                            use_nickname, private_reflections, mood_popup_enabled, gentle_notifications,
-                            low_bandwidth, is_demo, demo_expires_at, onboarding_done, consent_accepted, created_at
-                        ) VALUES (?, '', ?, ?, 'student', 1, 'Coding and Technology,Reading,Fitness', 1, 1, 1, 1, 0, 1, ?, 1, 1, ?)
-                        """,
-                        (f"demo_stu_{tag}", db.hash_password(secrets.token_hex(12)), f"DemoStudent_{tag[:4]}", exp_str, now_str),
-                    )
-                    target_uid = int(cur.lastrowid)
-                else:
                     target_uid = int(target["id"]) if target else 0
+                elif rec_uid <= 2:
+                    target = conn.execute("SELECT id, is_demo FROM users WHERE id = ?", (rec_uid,)).fetchone()
+                    target_uid = int(target["id"]) if target and not target["is_demo"] else 0
+                else:
+                    # Scope recovered ephemeral demo accounts by deterministic hash of this session token
+                    rec_uname = f"demo_rec_{_claim_hash(token)[:12]}"
+                    target = conn.execute("SELECT id FROM users WHERE username = ?", (rec_uname,)).fetchone()
+                    if target:
+                        target_uid = int(target["id"])
+                    else:
+                        now = datetime.now()
+                        now_str = now.strftime("%Y-%m-%d %H:%M")
+                        exp_str = (now + timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+                        cur = conn.execute(
+                            """
+                            INSERT INTO users (
+                                username, email, password_hash, display_name, role, campus_id, interests,
+                                use_nickname, private_reflections, mood_popup_enabled, gentle_notifications,
+                                low_bandwidth, is_demo, demo_expires_at, onboarding_done, consent_accepted, created_at
+                            ) VALUES (?, '', ?, ?, 'student', 1, 'Coding and Technology,Reading,Fitness', 1, 1, 1, 1, 0, 1, ?, 1, 1, ?)
+                            """,
+                            (rec_uname, db.hash_password(secrets.token_hex(12)), f"GuestDemo_{rec_uname[-4:]}", exp_str, now_str),
+                        )
+                        target_uid = int(cur.lastrowid)
                 if target_uid:
                     conn.execute(
                         "INSERT OR IGNORE INTO sessions (token, user_id, created_at, is_preview) VALUES (?, ?, ?, ?)",
@@ -433,7 +440,7 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
         conn.close()
 
         cookie = self._create_session_cookie(user_id)
-        self._send_json({"ok": True, "user_id": user_id}, cookies=[cookie])
+        self._send_json({"ok": True, "authenticated": True, "user_id": user_id, "landing_view": "home"}, cookies=[cookie])
 
     def _handle_login(self, body: dict[str, Any]) -> None:
         identifier = (body.get("identifier") or body.get("username") or "").strip().lower()
@@ -465,7 +472,7 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
             )
             return
         cookie = self._create_session_cookie(int(row["id"]))
-        self._send_json({"ok": True}, cookies=[cookie])
+        self._send_json({"ok": True, "authenticated": True, "user_id": int(row["id"]), "landing_view": "home"}, cookies=[cookie])
 
     def _handle_demo_login(self, body: dict[str, Any]) -> None:
         role = (body.get("role") or "student").strip()
@@ -474,7 +481,7 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
         now = datetime.now()
         now_str = now.strftime("%Y-%m-%d %H:%M")
         expires_at = (now + timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
-        tag = secrets.token_hex(3)
+        tag = secrets.token_hex(4)
         username = f"demo_{'wel' if role == 'wellness_team' else 'stu'}_{tag}"
         display = f"{'WellnessDemo' if role == 'wellness_team' else 'GuestDemo'}_{tag[:4]}"
 
@@ -502,7 +509,19 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
         conn.commit()
         conn.close()
         cookie = self._create_session_cookie(uid)
-        self._send_json({"ok": True, "is_demo": True, "demo_expires_at": expires_at}, cookies=[cookie])
+        self._send_json(
+            {
+                "ok": True,
+                "authenticated": True,
+                "user_id": uid,
+                "display_name": display,
+                "role": role,
+                "is_demo": True,
+                "demo_expires_at": expires_at,
+                "landing_view": "home",
+            },
+            cookies=[cookie],
+        )
 
     def _handle_preview_login(self, _body: dict[str, Any]) -> None:
         conn = db.get_connection()
@@ -524,7 +543,7 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
             conn.commit()
         conn.close()
         cookie = self._create_session_cookie(int(row["id"]), is_preview=True)
-        self._send_json({"ok": True, "is_preview": True}, cookies=[cookie])
+        self._send_json({"ok": True, "authenticated": True, "is_preview": True, "landing_view": "home"}, cookies=[cookie])
 
     def _handle_logout(self, _body: dict[str, Any]) -> None:
         token = self._get_session_token()
@@ -877,6 +896,7 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
                 (cid,),
             ).fetchall()
         )
+        anon_msgs = [am for am in anon_msgs if am["alias"] not in blocked_set]
         anon_replies = db.rows_to_dicts(
             cur.execute(
                 "SELECT id, thread_id, alias, body, reports_count, created_at FROM anonymous_replies WHERE reports_count < 3 ORDER BY id ASC"
@@ -884,7 +904,8 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
         )
         anon_by_thread: dict[int, list[dict[str, Any]]] = {}
         for ar in anon_replies:
-            anon_by_thread.setdefault(ar["thread_id"], []).append(ar)
+            if ar["alias"] not in blocked_set:
+                anon_by_thread.setdefault(ar["thread_id"], []).append(ar)
         existing_locks = {
             r["lock_hash"] for r in cur.execute("SELECT lock_hash FROM anonymous_reaction_locks").fetchall()
         }
@@ -994,6 +1015,55 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
             ).fetchall()
         )
         campus_insights = self._compute_campus_insights(conn, cid)
+        notifications: list[dict[str, Any]] = []
+        for req_item in incoming_reqs:
+            if req_item.get("status") == "Pending":
+                notifications.append(
+                    {
+                        "id": f"buddy-{req_item['id']}",
+                        "kind": "buddy",
+                        "title": f"{req_item['from_display']} sent a buddy request",
+                        "body": f"{req_item.get('activity', 'Campus activity')} • {req_item.get('note') or 'Quiet check-in'}",
+                        "time": req_item.get("created_at", ""),
+                        "target_view": "buddies",
+                    }
+                )
+        for p in posts:
+            if p.get("is_mine") and p.get("replies"):
+                last_rep = p["replies"][-1]
+                if not last_rep.get("is_mine"):
+                    notifications.append(
+                        {
+                            "id": f"creply-{last_rep['id']}",
+                            "kind": "community",
+                            "title": f"{last_rep['author_display']} replied to your post",
+                            "body": p.get("title", "Campus Community"),
+                            "time": last_rep.get("created_at", ""),
+                            "target_view": "campus",
+                        }
+                    )
+        if user.get("is_demo") and not user.get("is_preview"):
+            notifications.append(
+                {
+                    "id": "demo-expiry",
+                    "kind": "info",
+                    "title": "Temporary 24-hour Demo session",
+                    "body": "Data created in demo mode automatically deletes after 24 hours.",
+                    "time": "Active now",
+                    "target_view": "settings",
+                }
+            )
+        if user.get("gentle_notifications") and not user.get("is_preview"):
+            notifications.append(
+                {
+                    "id": "gentle-checkin",
+                    "kind": "calm",
+                    "title": "Optional quiet check-in",
+                    "body": "No streaks or pressure—explore Anonymous Space, Study Room, or rest anytime.",
+                    "time": "Today",
+                    "target_view": "home",
+                }
+            )
         conn.close()
 
         self._send_json(
@@ -1022,6 +1092,7 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
                 "bookings": bookings,
                 "peer_matches": peer_matches,
                 "campus_insights": campus_insights,
+                "notifications": notifications,
                 "ai_mode": "gemini" if moderation.is_gemini_configured() else "local_demo",
             }
         )

@@ -6,10 +6,13 @@ const state = {
   authMode: "signin",
   campusCategory: "All",
   anonTopic: "All",
+  anonSearch: "",
   circleFilter: "All",
   buddyFilter: "All",
   selectedMood: null,
   leftAnonIds: new Set(),
+  readNotifIds: new Set(),
+  authBusy: false,
   studySeconds: 25 * 60,
   studyRunning: false,
   studyTimer: null,
@@ -69,31 +72,128 @@ const CIRCLE_ICONS = {
 };
 
 const LANDING_MOOD_PREVIEWS = {
-  nervous: {
-    orbClass: "nervous",
-    title: "Quick Pre-Presentation Grounding",
-    body: "Take two slow 4s inhales & 6s exhales. You don’t have to fix everything at once—step into our Quiet Breathing Circle or talk out pre-presentation jitters privately.",
-    hint: "Next step: Quiet Breathing Circle + Private Reflection",
-  },
-  overwhelmed: {
-    orbClass: "overwhelmed",
-    title: "5-4-3-2-1 Grounding Reset",
-    body: "Pause the mental rush. Tap through 5 visual anchor steps at your own pace, sit silently in the 25-minute Study Room (no mic/cam), or unburden anonymously.",
-    hint: "Next step: Interactive 5-4-3-2-1 Reset + Quiet Study",
-  },
-  lonely: {
-    orbClass: "lonely",
-    title: "Quiet Belonging Without Small Talk",
-    body: "You don’t need loud crowds to belong. Speak gently under a rotating alias like Calm River #62, or join a silent Study Group or evening campus walk.",
-    hint: "Next step: Zero-ID Anonymous Space + Campus Buddies",
+  happy: {
+    orbClass: "calm",
+    toneClass: "tone-sage",
+    badgeText: "Positive Energy · Celebrate Gently",
+    title: "Share a Light Moment & Anchor What Helped",
+    body: "Good days deserve space too. Jot down what worked today in your private journal, pass along quiet encouragement on Campus Community, or invite a study buddy for an evening walk.",
+    hint: "Recommended inside: Campus Community + Private Small Wins",
   },
   calm: {
     orbClass: "calm",
+    toneClass: "tone-sage",
+    badgeText: "Calm Support · Keep It Steady",
     title: "Light Daily Encouragement",
-    body: "Keep today steady and simple. Browse supportive stories from your own college, share something helpful in your Interest Circle, or jot down a private small win.",
-    hint: "Next step: Campus Community + Interest Circles",
+    body: "Keep today steady and unhurried. Browse authentic stories from your own college, explore an Interest Circle without social pressure, or check in silently for 25 minutes.",
+    hint: "Recommended inside: Interest Circles + Quiet Study Room",
+  },
+  lonely: {
+    orbClass: "lonely",
+    toneClass: "tone-rose",
+    badgeText: "Soft Connection · No Loud Crowds",
+    title: "Quiet Belonging Without Forced Small Talk",
+    body: "You can feel lonely even surrounded by people on campus. Speak gently under a rotating alias like Calm River #62, or pair up in a silent Study Group or campus walk.",
+    hint: "Recommended inside: Zero-ID Anonymous Space + Find a Buddy",
+  },
+  stressed: {
+    orbClass: "nervous",
+    toneClass: "tone-terra",
+    badgeText: "Gentle Decompression · One Step First",
+    title: "Quick Study-Break & Pressure Reset",
+    body: "Take two slow 4s inhales and 6s exhales. Step out of comparison, unpack one assignment worry in Private Reflection, or find low-pressure doubt support in Study Groups.",
+    hint: "Recommended inside: Breathing Reset + Private Reflection",
+  },
+  overwhelmed: {
+    orbClass: "overwhelmed",
+    toneClass: "tone-rose",
+    badgeText: "Immediate Grounding · Zero Rush",
+    title: "5-4-3-2-1 Sensory Grounding Reset",
+    body: "When everything hits at once, pause the race. Tap through our 5-4-3-2-1 visual anchor at your own pace, unburden anonymously, or reach a 24x7 helpline if it feels heavy.",
+    hint: "Recommended inside: 5-4-3-2-1 Reset + Support & Helplines",
+  },
+  unsure: {
+    orbClass: "nervous",
+    toneClass: "tone-linen",
+    badgeText: "No Labels Needed · Move Slowly",
+    title: "Not Sure What You Feel? That’s Welcome Here",
+    body: "You never have to name every emotion before entering. Read quietly in Preview mode, browse campus threads without posting, or type messy thoughts out with our private companion.",
+    hint: "Recommended inside: Read-Only Preview + Private Reflection",
   },
 };
+
+function applyLandingMood(moodKey) {
+  const preview = LANDING_MOOD_PREVIEWS[moodKey] || LANDING_MOOD_PREVIEWS.happy;
+  document.querySelectorAll("#landing-mood-pills .l-mood-pill").forEach((pill) => {
+    const active = pill.dataset.lmood === moodKey;
+    pill.classList.toggle("active", active);
+    pill.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  const orb = $("landing-aura-orb");
+  if (orb) {
+    orb.className = `mood-aura-orb ${preview.orbClass}`;
+  }
+  const box = $("landing-mood-preview-box");
+  if (box) {
+    box.className = `feeling-response-panel ${preview.toneClass}`;
+  }
+  if ($("lm-badge")) $("lm-badge").textContent = preview.badgeText;
+  if ($("lm-title")) $("lm-title").textContent = preview.title;
+  if ($("lm-body")) $("lm-body").textContent = preview.body;
+  if ($("lm-action-hint")) $("lm-action-hint").textContent = preview.hint;
+}
+
+function setButtonLoading(btn, loading, loadingLabel = "Working...") {
+  if (!btn) return;
+  if (loading) {
+    if (!btn.dataset.origText) btn.dataset.origText = btn.textContent.trim();
+    btn.disabled = true;
+    btn.classList.add("is-loading");
+    btn.setAttribute("aria-busy", "true");
+    btn.textContent = loadingLabel;
+  } else {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+    btn.removeAttribute("aria-busy");
+    if (btn.dataset.origText) {
+      btn.textContent = btn.dataset.origText;
+      delete btn.dataset.origText;
+    }
+  }
+}
+
+function updateNotificationsUI() {
+  const listEl = $("notif-list");
+  const badgeEl = $("notif-count-badge");
+  const bellBtn = $("notif-bell-btn");
+  const items = state.data?.notifications || [];
+  const unread = items.filter((n) => !state.readNotifIds.has(n.id));
+  if (badgeEl) {
+    badgeEl.textContent = "";
+    badgeEl.classList.toggle("hidden", unread.length === 0);
+  }
+  if (bellBtn) {
+    bellBtn.setAttribute(
+      "aria-label",
+      unread.length ? `Notifications (${unread.length} unread)` : "Notifications"
+    );
+  }
+  if (!listEl) return;
+  if (!items.length) {
+    listEl.innerHTML = `<div class="muted" style="font-size:0.84rem;padding:10px;">All caught up—no new campus alerts right now.</div>`;
+    return;
+  }
+  listEl.innerHTML = items
+    .map((n) => {
+      const isRead = state.readNotifIds.has(n.id);
+      return `
+        <button type="button" class="notif-pop-item ${isRead ? "is-read" : "is-unread"}" data-notif-id="${esc(n.id)}" data-notif-target="${esc(n.target_view || "home")}">
+          <strong>${esc(n.title)}${isRead ? "" : " &bull; New"}</strong>
+          <span>${esc(n.body)}${n.time ? ` (${esc(n.time)})` : ""}</span>
+        </button>`;
+    })
+    .join("");
+}
 
 function avatarCrest(label, isAnon = false) {
   const ch = String(label || "M").trim().charAt(0).toUpperCase() || "M";
@@ -337,15 +437,21 @@ async function api(path, method = "GET", body = null) {
   return data;
 }
 
+let bootstrapSeq = 0;
+
 async function loadApp(arg = false) {
   const opts = typeof arg === "object" && arg !== null ? arg : { openMoodAfter: Boolean(arg), resetView: false };
   const openMoodAfter = Boolean(opts.openMoodAfter);
   const resetView = Boolean(opts.resetView);
+  const targetView = opts.targetView || null;
+  const seq = ++bootstrapSeq;
   const data = await api("/api/bootstrap");
+  if (seq !== bootstrapSeq) return state.data;
   state.data = data;
   populateAuthOptions(data);
+  $("notif-popover")?.classList.add("hidden");
 
-  if (!data.authenticated) {
+  if (!data.authenticated || !data.user) {
     state.activeView = "home";
     state.viewHistory = [];
     document.body.classList.remove("low-bandwidth");
@@ -355,7 +461,7 @@ async function loadApp(arg = false) {
     if (window.location.hash) {
       history.replaceState({ view: "auth" }, "", "/");
     }
-    return;
+    return data;
   }
 
   $("auth-view").classList.add("hidden");
@@ -380,11 +486,18 @@ async function loadApp(arg = false) {
   if ($("sidebar-role-label")) {
     $("sidebar-role-label").textContent = data.user.role_label || "Student";
   }
+  updateNotificationsUI();
 
-  // Always default to Home Dashboard when explicitly entering from auth/demo/preview
+  // Always default to Home Dashboard when explicitly entering from auth/demo/preview unless targetView is requested
   const hashView = window.location.hash.replace("#", "");
-  const initialView = resetView ? "home" : (VIEW_TITLES[hashView] ? hashView : state.activeView || "home");
-  if (resetView || !history.state || history.state.view === "auth") {
+  const initialView = targetView && VIEW_TITLES[targetView]
+    ? targetView
+    : resetView
+    ? "home"
+    : VIEW_TITLES[hashView]
+    ? hashView
+    : state.activeView || "home";
+  if (resetView || targetView || !history.state || history.state.view === "auth") {
     state.viewHistory = [];
     history.replaceState({ view: "home", guard: true }, "", "#home");
     history.pushState({ view: "home" }, "", "#home");
@@ -404,6 +517,7 @@ async function loadApp(arg = false) {
   ) {
     openMoodModal();
   }
+  return data;
 }
 
 function switchView(view, { pushHistory = true } = {}) {
@@ -507,13 +621,19 @@ function renderHome() {
     .join("");
 
   const heroArt = ex && ex.mode !== "light" ? SECTION_ART.homeReset : SECTION_ART.homeCalm;
+  const moodKey = String(latest_mood || "calm").toLowerCase();
+  const moodTone = moodKey === "happy" || moodKey === "calm"
+    ? { heroCls: "tone-sage", badgeCls: "badge-sage" }
+    : moodKey === "lonely" || moodKey === "sad"
+    ? { heroCls: "tone-rose", badgeCls: "badge-rose" }
+    : { heroCls: "", badgeCls: "badge-terra" };
   $("view-home").innerHTML = `
-    <div class="hero-banner">
+    <div class="hero-banner ${moodTone.heroCls}">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap;">
         <div style="display:flex; align-items:flex-start; gap:16px; flex:1; min-width:240px;">
           <div class="banner-art-box" aria-hidden="true">${heroArt}</div>
           <div>
-            <span class="badge badge-terra">Current Mood: ${esc(recommendations.label || latest_mood)}</span>
+            <span class="badge ${moodTone.badgeCls}">Current Mood: ${esc(recommendations.label || latest_mood)}</span>
             <h2 style="margin-top:8px;">Welcome back, ${esc(user.display_name)}.</h2>
             <p class="muted" style="margin-bottom:4px;"><strong>${esc(recommendations.headline)}</strong></p>
             <p class="muted" style="margin-bottom:0;">${esc(recommendations.summary)}</p>
@@ -877,43 +997,64 @@ function renderAnonymous() {
   const { anonymous_messages } = state.data;
   const claims = getAnonClaims();
   const replyClaims = getAnonReplyClaims();
-  const visible = anonymous_messages
-    .filter((m) => !state.leftAnonIds.has(m.id))
-    .filter((m) => state.anonTopic === "All" || m.topic === state.anonTopic);
 
-  const topicChips = ["All", ...ANON_TOPICS]
-    .map(
-      (t) =>
-        `<button class="chip ${state.anonTopic === t ? "active" : ""}" data-atopic="${esc(t)}" type="button">${esc(t)}</button>`
-    )
-    .join("");
+  const ANON_STARTERS = [
+    { label: "Wish I could say...", fill: "Something I wish I could say out loud right now is " },
+    { label: "Quietly struggling...", fill: "Something I have been struggling with quietly lately is " },
+    { label: "Just need listening", fill: "I do not need advice right now—I just need someone to listen about " },
+  ];
 
-  const cards = visible.length
-    ? visible
-        .map((m) => {
-          const claimToken = claims[String(m.id)] || "";
-          const isMine = Boolean(claimToken);
-          const authorBadge = isMine
-            ? `<span class="badge badge-you">You</span> <span class="muted" style="font-size:0.8rem;">(${esc(m.alias)})</span>`
-            : `<strong>${esc(m.alias)}</strong>`;
-          const topRight = isMine
-            ? `<div class="more-wrap">
-                 <button class="more-btn" data-more-btn type="button" aria-label="Anonymous post options">&#8943;</button>
-                 <div class="more-menu hidden">
-                   <button type="button" data-edit-anon="${m.id}">Edit Message</button>
-                   <button type="button" class="danger" data-del-anon="${m.id}">Delete Message</button>
-                 </div>
-               </div>`
-            : `<div class="action-group">
-                 <button class="btn btn-ghost btn-sm" data-anon-leave="${m.id}" type="button">Leave</button>
-                 <button class="btn btn-ghost btn-sm" data-anon-report="${m.id}" type="button">Report</button>
-               </div>`;
-          const supportArea = isMine
-            ? `<div class="own-stats"><span>I hear you: <strong>${m.support_count}</strong></span></div>`
-            : `<button class="btn btn-soft btn-sm btn-react ${m.my_supported ? "reacted" : ""}" data-anon-support="${m.id}" type="button">
-                 I hear you ${m.my_supported ? "&#10003;" : ""} (${m.support_count})
-               </button>`;
-          return `
+  const getVisibleAnon = () => {
+    const q = state.anonSearch.trim().toLowerCase();
+    return anonymous_messages
+      .filter((m) => !state.leftAnonIds.has(m.id))
+      .filter((m) => state.anonTopic === "All" || m.topic === state.anonTopic)
+      .filter((m) => {
+        if (!q) return true;
+        const replyText = (m.replies || []).map((r) => `${r.alias} ${r.body}`).join(" ");
+        return `${m.topic} ${m.alias} ${m.message} ${replyText}`.toLowerCase().includes(q);
+      });
+  };
+
+  const buildAnonCardsHtml = () => {
+    const visible = getVisibleAnon();
+    if (!visible.length) {
+      const hasFilter = state.anonTopic !== "All" || state.anonSearch.trim().length > 0;
+      return `<div class="card" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div class="banner-art-box" aria-hidden="true">${SECTION_ART.anonymous}</div>
+        <div style="flex:1;min-width:220px;">
+          <strong>${hasFilter ? "No matching anonymous threads" : "Quiet corner right now"}</strong>
+          <p class="muted" style="margin:4px 0 8px;">${hasFilter ? "Try clearing your search or switching back to All topics." : "No anonymous conversations right now—start the first gentle thought on the right."}</p>
+          ${hasFilter ? `<button id="anon-clear-filters" class="btn btn-outline btn-sm" type="button">Show All Conversations</button>` : ""}
+        </div>
+      </div>`;
+    }
+    return visible
+      .map((m) => {
+        const claimToken = claims[String(m.id)] || "";
+        const isMine = Boolean(claimToken);
+        const authorBadge = isMine
+          ? `<span class="badge badge-you">You</span> <span class="muted" style="font-size:0.8rem;">(${esc(m.alias)})</span>`
+          : `<strong>${esc(m.alias)}</strong>`;
+        const topRight = isMine
+          ? `<div class="more-wrap">
+               <button class="more-btn" data-more-btn type="button" aria-label="Anonymous post options">&#8943;</button>
+               <div class="more-menu hidden">
+                 <button type="button" data-edit-anon="${m.id}">Edit Message</button>
+                 <button type="button" class="danger" data-del-anon="${m.id}">Delete Message</button>
+               </div>
+             </div>`
+          : `<div class="action-group">
+               <button class="btn btn-ghost btn-sm" data-anon-leave="${m.id}" type="button">Leave</button>
+               <button class="btn btn-ghost btn-sm" data-anon-block="${esc(m.alias)}" type="button">Block</button>
+               <button class="btn btn-ghost btn-sm" data-anon-report="${m.id}" type="button">Report</button>
+             </div>`;
+        const supportArea = isMine
+          ? `<div class="own-stats"><span>I hear you: <strong>${m.support_count}</strong></span></div>`
+          : `<button class="btn btn-soft btn-sm btn-react ${m.my_supported ? "reacted" : ""}" data-anon-support="${m.id}" type="button">
+               I hear you ${m.my_supported ? "&#10003;" : ""} (${m.support_count})
+             </button>`;
+        return `
       <article class="post-card anon-card ${isMine ? "is-mine" : ""}">
         <div class="post-meta">
           <span class="author-chip"><span class="badge badge-terra">${esc(m.topic)}</span> ${isMine ? authorBadge : `${avatarCrest(m.alias, true)}${authorBadge}`} &bull; ${esc(m.created_at)}</span>
@@ -944,9 +1085,16 @@ function renderAnonymous() {
           </form>
         </div>
       </article>`;
-        })
-        .join("")
-    : `<div class="card"><p class="muted">No anonymous conversations in this topic right now—or you left them for quietness.</p></div>`;
+      })
+      .join("");
+  };
+
+  const topicChips = ["All", ...ANON_TOPICS]
+    .map(
+      (t) =>
+        `<button class="chip ${state.anonTopic === t ? "active" : ""}" data-atopic="${esc(t)}" type="button">${esc(t)}</button>`
+    )
+    .join("");
 
   $("view-anonymous").innerHTML = `
     <div class="anon-banner banner-with-art">
@@ -970,13 +1118,19 @@ function renderAnonymous() {
 
     <div class="split-main">
       <div>
+        <div class="anon-search-bar">
+          <input id="anon-search-input" type="search" value="${esc(state.anonSearch)}" placeholder="Search feelings, topics, or supportive replies..." aria-label="Search anonymous conversations" />
+        </div>
         <div class="chip-row">${topicChips}</div>
-        <div class="feed-list">${cards}</div>
+        <div id="anon-feed-list" class="feed-list">${buildAnonCardsHtml()}</div>
       </div>
 
       <div class="card">
         <h3>Start an Anonymous Conversation</h3>
-        <p class="muted">You will appear as a fresh temporary alias. Leave any conversation whenever you want.</p>
+        <p class="muted">You will appear as a fresh temporary alias. Leave or block any thread whenever you want.</p>
+        <div class="starter-row" aria-label="Conversation starters">
+          ${ANON_STARTERS.map((s) => `<button type="button" class="starter-chip" data-anon-starter="${esc(s.fill)}">${esc(s.label)}</button>`).join("")}
+        </div>
         <form id="anon-form" class="stack">
           <div class="field">
             <label for="anon-topic-sel">Topic</label>
@@ -992,10 +1146,164 @@ function renderAnonymous() {
     </div>
   `;
 
+  const wireAnonFeedActions = () => {
+    const feedRoot = $("anon-feed-list");
+    if (!feedRoot) return;
+    wireThreeDotMenus(feedRoot);
+
+    $("anon-clear-filters")?.addEventListener("click", () => {
+      state.anonTopic = "All";
+      state.anonSearch = "";
+      renderAnonymous();
+    });
+
+    feedRoot.querySelectorAll("[data-edit-anon]").forEach((b) => {
+      b.onclick = () => {
+        const msg = anonymous_messages.find((x) => x.id === Number(b.dataset.editAnon));
+        const claimsMap = getAnonClaims();
+        if (msg) {
+          openEditModal({
+            kind: "anonymous",
+            id: msg.id,
+            body: msg.message,
+            claimToken: claimsMap[String(msg.id)],
+          });
+        }
+      };
+    });
+
+    feedRoot.querySelectorAll("[data-del-anon]").forEach((b) => {
+      b.onclick = async () => {
+        const id = Number(b.dataset.delAnon);
+        const claimsMap = getAnonClaims();
+        try {
+          await api("/api/anonymous/delete", "POST", { id, claim_token: claimsMap[String(id)] || "" });
+          removeAnonClaim(id);
+          showToast("Anonymous message deleted.");
+          await loadApp();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    feedRoot.querySelectorAll("[data-edit-anon-reply]").forEach((b) => {
+      b.onclick = () => {
+        const [threadId, repId] = b.dataset.editAnonReply.split(":").map(Number);
+        const msg = anonymous_messages.find((x) => x.id === threadId);
+        const rep = msg?.replies?.find((r) => r.id === repId);
+        const claimsMap = getAnonReplyClaims();
+        if (rep) {
+          openEditModal({
+            kind: "anon_reply",
+            id: rep.id,
+            body: rep.body,
+            claimToken: claimsMap[String(rep.id)] || "",
+          });
+        }
+      };
+    });
+
+    feedRoot.querySelectorAll("[data-del-anon-reply]").forEach((b) => {
+      b.onclick = async () => {
+        const id = Number(b.dataset.delAnonReply);
+        const claimsMap = getAnonReplyClaims();
+        try {
+          await api("/api/anonymous/reply/delete", "POST", { id, claim_token: claimsMap[String(id)] || "" });
+          removeAnonReplyClaim(id);
+          showToast("Anonymous reply deleted.");
+          await loadApp();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    feedRoot.querySelectorAll("[data-anon-support]").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          const id = Number(b.dataset.anonSupport);
+          const claimsMap = getAnonClaims();
+          await api("/api/anonymous/support", "POST", { id, claim_token: claimsMap[String(id)] || "" });
+          await loadApp();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    feedRoot.querySelectorAll("[data-anon-reply]").forEach((form) => {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const input = form.querySelector("input");
+        try {
+          const res = await api("/api/anonymous/reply", "POST", {
+            thread_id: Number(form.dataset.anonReply),
+            body: input.value,
+          });
+          saveAnonReplyClaim(res.reply.id, res.claim_token);
+          if (res.show_helpline_nudge) showHelplineNudge();
+          showToast(`Replied anonymously as ${res.reply.alias}.`);
+          await loadApp();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    feedRoot.querySelectorAll("[data-anon-leave]").forEach((b) => {
+      b.onclick = () => {
+        state.leftAnonIds.add(Number(b.dataset.anonLeave));
+        showToast("Conversation hidden from your view.");
+        $("anon-feed-list").innerHTML = buildAnonCardsHtml();
+        wireAnonFeedActions();
+      };
+    });
+
+    feedRoot.querySelectorAll("[data-anon-block]").forEach((b) => {
+      b.onclick = async () => {
+        const alias = b.dataset.anonBlock;
+        try {
+          await api("/api/block-author", "POST", { author_display: alias });
+          showToast(`Blocked ${alias}. Manage blocked aliases in Privacy & Settings.`);
+          await loadApp();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    feedRoot.querySelectorAll("[data-anon-report]").forEach((b) => {
+      b.onclick = async () => {
+        const res = await api("/api/anonymous/report", "POST", { id: Number(b.dataset.anonReport) });
+        showToast(res.message);
+        await loadApp();
+      };
+    });
+  };
+
+  wireAnonFeedActions();
+
+  $("anon-search-input")?.addEventListener("input", (e) => {
+    state.anonSearch = e.target.value;
+    $("anon-feed-list").innerHTML = buildAnonCardsHtml();
+    wireAnonFeedActions();
+  });
+
   $("view-anonymous").querySelectorAll("[data-atopic]").forEach((b) => {
     b.onclick = () => {
       state.anonTopic = b.dataset.atopic;
       renderAnonymous();
+    };
+  });
+
+  $("view-anonymous").querySelectorAll("[data-anon-starter]").forEach((b) => {
+    b.onclick = () => {
+      const box = $("anon-msg");
+      if (!box) return;
+      box.value = b.dataset.anonStarter;
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
     };
   });
 
@@ -1009,8 +1317,6 @@ function renderAnonymous() {
       $("anon-msg")?.focus();
     };
   }
-
-  wireThreeDotMenus($("view-anonymous"));
 
   $("anon-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -1027,125 +1333,18 @@ function renderAnonymous() {
       showToast(err.message);
     }
   };
-
-  $("view-anonymous").querySelectorAll("[data-edit-anon]").forEach((b) => {
-    b.onclick = () => {
-      const msg = anonymous_messages.find((x) => x.id === Number(b.dataset.editAnon));
-      const claimsMap = getAnonClaims();
-      if (msg) {
-        openEditModal({
-          kind: "anonymous",
-          id: msg.id,
-          body: msg.message,
-          claimToken: claimsMap[String(msg.id)],
-        });
-      }
-    };
-  });
-
-  $("view-anonymous").querySelectorAll("[data-del-anon]").forEach((b) => {
-    b.onclick = async () => {
-      const id = Number(b.dataset.delAnon);
-      const claimsMap = getAnonClaims();
-      try {
-        await api("/api/anonymous/delete", "POST", { id, claim_token: claimsMap[String(id)] || "" });
-        removeAnonClaim(id);
-        showToast("Anonymous message deleted.");
-        await loadApp();
-      } catch (err) {
-        showToast(err.message);
-      }
-    };
-  });
-
-  $("view-anonymous").querySelectorAll("[data-edit-anon-reply]").forEach((b) => {
-    b.onclick = () => {
-      const [threadId, repId] = b.dataset.editAnonReply.split(":").map(Number);
-      const msg = anonymous_messages.find((x) => x.id === threadId);
-      const rep = msg?.replies?.find((r) => r.id === repId);
-      const claimsMap = getAnonReplyClaims();
-      if (rep) {
-        openEditModal({
-          kind: "anon_reply",
-          id: rep.id,
-          body: rep.body,
-          claimToken: claimsMap[String(rep.id)] || "",
-        });
-      }
-    };
-  });
-
-  $("view-anonymous").querySelectorAll("[data-del-anon-reply]").forEach((b) => {
-    b.onclick = async () => {
-      const id = Number(b.dataset.delAnonReply);
-      const claimsMap = getAnonReplyClaims();
-      try {
-        await api("/api/anonymous/reply/delete", "POST", { id, claim_token: claimsMap[String(id)] || "" });
-        removeAnonReplyClaim(id);
-        showToast("Anonymous reply deleted.");
-        await loadApp();
-      } catch (err) {
-        showToast(err.message);
-      }
-    };
-  });
-
-  $("view-anonymous").querySelectorAll("[data-anon-support]").forEach((b) => {
-    b.onclick = async () => {
-      try {
-        const id = Number(b.dataset.anonSupport);
-        const claimsMap = getAnonClaims();
-        await api("/api/anonymous/support", "POST", { id, claim_token: claimsMap[String(id)] || "" });
-        await loadApp();
-      } catch (err) {
-        showToast(err.message);
-      }
-    };
-  });
-
-  $("view-anonymous").querySelectorAll("[data-anon-reply]").forEach((form) => {
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const input = form.querySelector("input");
-      try {
-        const res = await api("/api/anonymous/reply", "POST", {
-          thread_id: Number(form.dataset.anonReply),
-          body: input.value,
-        });
-        saveAnonReplyClaim(res.reply.id, res.claim_token);
-        if (res.show_helpline_nudge) showHelplineNudge();
-        showToast(`Replied anonymously as ${res.reply.alias}.`);
-        await loadApp();
-      } catch (err) {
-        showToast(err.message);
-      }
-    };
-  });
-
-  $("view-anonymous").querySelectorAll("[data-anon-leave]").forEach((b) => {
-    b.onclick = () => {
-      state.leftAnonIds.add(Number(b.dataset.anonLeave));
-      showToast("Conversation hidden from your view.");
-      renderAnonymous();
-    };
-  });
-
-  $("view-anonymous").querySelectorAll("[data-anon-report]").forEach((b) => {
-    b.onclick = async () => {
-      const res = await api("/api/anonymous/report", "POST", { id: Number(b.dataset.anonReport) });
-      showToast(res.message);
-      await loadApp();
-    };
-  });
 }
 
 /* ---------------- PRIVATE REFLECTION & AI SPACE ---------------- */
 function renderReflect() {
   const { reflections, checkins, personal_patterns, ai_mode } = state.data;
-  const aiLabel =
-    ai_mode === "gemini"
-      ? "Gemini Reflection Companion (Non-Diagnostic)"
-      : "Quiet Reflection Companion (Non-Diagnostic)";
+  const isGemini = ai_mode === "gemini";
+  const aiLabel = isGemini
+    ? "Gemini Reflection Companion (Non-Diagnostic)"
+    : "Demo Reflection Companion (Local Rule-Based Demo · Non-Diagnostic)";
+  const companionHeading = isGemini
+    ? "MindSpace Reflection Companion (Non-Diagnostic)"
+    : "Demo Reflection Companion (Local Rule-Based · Non-Diagnostic)";
 
   const ribbonHtml = (personal_patterns?.mood_ribbon || []).length
     ? personal_patterns.mood_ribbon
@@ -1169,9 +1368,10 @@ function renderReflect() {
     </div>`;
 
   const prompts = [
-    "I feel like nobody understands me.",
-    "Everyone in my class seems ahead in coding and I feel stressed.",
-    "I miss home today and feel overwhelmed by assignments.",
+    "I failed my exam and I am scared to tell my parents.",
+    "I feel lonely even when I am surrounded by people.",
+    "Feeling nervous as I have to present my project.",
+    "I had a really good day today.",
   ];
 
   const entriesHtml = reflections.length
@@ -1181,7 +1381,7 @@ function renderReflect() {
             .map((t) =>
               t.role === "user"
                 ? `<div class="reflect-turn-user"><strong style="font-size:0.78rem; color:var(--brown-muted); display:block; margin-bottom:2px;">You</strong>${esc(t.content)}</div>`
-                : `<div class="ai-bubble"><div class="ai-bubble-head"><span class="ai-spark-badge" aria-hidden="true">&#10022;</span><strong style="font-size:0.8rem; color:var(--terra-dark);">MindSpace Reflection Companion (Non-Diagnostic)</strong></div>${esc(t.content)}</div>`
+                : `<div class="ai-bubble"><div class="ai-bubble-head"><span class="ai-spark-badge" aria-hidden="true">&#10022;</span><strong style="font-size:0.8rem; color:var(--terra-dark);">${esc(companionHeading)}</strong></div>${esc(t.content)}</div>`
             )
             .join("");
           return `
@@ -1192,7 +1392,7 @@ function renderReflect() {
         </div>
         <div style="font-weight:600; color:var(--brown);">${esc(r.user_text)}</div>
         <div class="ai-bubble">
-          <div class="ai-bubble-head"><span class="ai-spark-badge" aria-hidden="true">&#10022;</span><strong style="font-size:0.8rem; color:var(--terra-dark);">MindSpace Reflection Companion (Non-Diagnostic)</strong></div>
+          <div class="ai-bubble-head"><span class="ai-spark-badge" aria-hidden="true">&#10022;</span><strong style="font-size:0.8rem; color:var(--terra-dark);">${esc(companionHeading)}</strong></div>
           ${esc(r.ai_reply)}
         </div>
         ${followupsHtml}
@@ -1203,7 +1403,7 @@ function renderReflect() {
       </div>`;
         })
         .join("")
-    : `<div class="card"><p class="muted">No private reflections yet. Write your first thought on the left.</p></div>`;
+    : `<div class="card" style="display:flex;align-items:center;gap:14px;"><div class="banner-art-box" aria-hidden="true">${SECTION_ART.reflect}</div><div><strong>No private reflections yet</strong><p class="muted" style="margin:4px 0 0;">Write honestly above or pick one of the starter prompts—everything stays private to your account.</p></div></div>`;
 
   const moodTimeline = checkins.length
     ? checkins
@@ -1230,6 +1430,7 @@ function renderReflect() {
               <span class="eyebrow">Private by Default • ${esc(aiLabel)}</span>
               <h3>Write a Private Reflection</h3>
               <p class="muted" style="margin-bottom:0;">Only your signed-in account can read these entries. Our companion responds to what you share—it never diagnoses or replaces professional support.</p>
+              ${isGemini ? "" : `<p class="tiny-note" style="margin-top:6px;">Local demo companion active (live Gemini API key is not configured on this server). Responses adapt contextually and stay private to your account.</p>`}
             </div>
             <div class="banner-art-box" aria-hidden="true">${SECTION_ART.reflect}</div>
           </div>
@@ -2361,14 +2562,19 @@ function bindEvents() {
   };
   $("forgot-reset-form").onsubmit = async (e) => {
     e.preventDefault();
+    if (state.authBusy) return;
     $("forgot-error").classList.add("hidden");
+    const resetBtn = $("forgot-reset-form").querySelector('button[type="submit"]');
+    state.authBusy = true;
+    setButtonLoading(resetBtn, true, "Updating password...");
     try {
-      await api("/api/auth/forgot/reset", "POST", {
+      const res = await api("/api/auth/forgot/reset", "POST", {
         identifier: forgotState.identifier,
         reset_token: forgotState.resetToken,
         new_password: $("forgot-new-pwd").value,
         confirm_password: $("forgot-confirm-pwd").value,
       });
+      if (!res?.ok) throw new Error("Could not complete password reset.");
       $("forgot-panel").classList.add("hidden");
       $("auth-main-panel").classList.remove("hidden");
       resetForgotUI();
@@ -2377,12 +2583,40 @@ function bindEvents() {
     } catch (err) {
       $("forgot-error").textContent = err.message;
       $("forgot-error").classList.remove("hidden");
+    } finally {
+      state.authBusy = false;
+      setButtonLoading(resetBtn, false);
     }
   };
 
   $("auth-form").onsubmit = async (e) => {
     e.preventDefault();
+    if (state.authBusy) return;
     $("auth-error").classList.add("hidden");
+    const submitBtn = $("auth-submit-btn");
+    const ident = $("auth-username").value.trim();
+    const pwd = $("auth-password").value;
+    if (ident.length < 3) {
+      $("auth-error").textContent = "Please enter at least 3 characters for your username or email.";
+      $("auth-error").classList.remove("hidden");
+      return;
+    }
+    if (pwd.length < 4) {
+      $("auth-error").textContent = "Password must be at least 4 characters.";
+      $("auth-error").classList.remove("hidden");
+      return;
+    }
+    if (state.authMode === "register" && !$("auth-email").value.trim().includes("@")) {
+      $("auth-error").textContent = "Please enter a valid college or personal email address.";
+      $("auth-error").classList.remove("hidden");
+      return;
+    }
+    state.authBusy = true;
+    setButtonLoading(
+      submitBtn,
+      true,
+      state.authMode === "register" ? "Creating account..." : "Signing in..."
+    );
     try {
       const endpoint = state.authMode === "register" ? "/api/auth/register" : "/api/auth/login";
       const campusVal = $("auth-campus")?.value;
@@ -2390,8 +2624,8 @@ function bindEvents() {
         state.authMode === "register"
           ? {
               email: $("auth-email").value.trim(),
-              username: $("auth-username").value.trim(),
-              password: $("auth-password").value,
+              username: ident,
+              password: pwd,
               display_name: $("auth-display").value,
               role: $("auth-role")?.value || "student",
               ...(campusVal === "__new__"
@@ -2402,11 +2636,20 @@ function bindEvents() {
                 : { campus_id: Number(campusVal || 1) }),
             }
           : {
-              identifier: $("auth-username").value.trim(),
-              password: $("auth-password").value,
+              identifier: ident,
+              password: pwd,
             };
-      await api(endpoint, "POST", payload);
-      await loadApp({ openMoodAfter: true, resetView: true });
+      const authRes = await api(endpoint, "POST", payload);
+      if (!authRes?.authenticated) {
+        throw new Error("Could not establish your MindSpace session. Please try again.");
+      }
+      state.leftAnonIds.clear();
+      state.readNotifIds.clear();
+      showToast(state.authMode === "register" ? "Account created! Welcome to MindSpace." : "Signed in successfully.");
+      const data = await loadApp({ openMoodAfter: true, resetView: true });
+      if (data?.authenticated && data?.user) {
+        switchView("home", { pushHistory: false });
+      }
     } catch (err) {
       if (err.code === "account_not_found") {
         const typed = $("auth-username").value.trim();
@@ -2426,37 +2669,95 @@ function bindEvents() {
         $("auth-error").textContent = err.message;
       }
       $("auth-error").classList.remove("hidden");
+    } finally {
+      state.authBusy = false;
+      setButtonLoading(submitBtn, false);
     }
   };
 
-  const runDemoLogin = async () => {
+  const runDemoLogin = async (triggerBtn = null) => {
+    if (state.authBusy) return;
+    state.authBusy = true;
+    const activeBtn = triggerBtn || $("demo-login-btn");
+    const allDemoBtns = [$("demo-login-btn"), $("hero-demo-btn"), $("landing-bottom-demo")].filter(Boolean);
+    setButtonLoading(activeBtn, true, "Entering Demo...");
+    allDemoBtns.forEach((b) => {
+      if (b !== activeBtn) b.disabled = true;
+    });
     try {
       sessionStorage.removeItem("mindspace_mood_seen");
-      await api("/api/auth/demo", "POST", { role: "student" });
+      state.leftAnonIds.clear();
+      state.readNotifIds.clear();
+      state.anonSearch = "";
+      const res = await api("/api/auth/demo", "POST", { role: "student" });
+      if (!res?.authenticated || !res?.user_id) {
+        throw new Error("Demo authentication could not be verified. Please try again.");
+      }
+      const data = await loadApp({ openMoodAfter: true, resetView: true });
+      if (!data?.authenticated || !data?.user) {
+        throw new Error("Could not load your demo workspace. Please retry.");
+      }
+      switchView("home", { pushHistory: false });
       showToast("Demo account ready—valid for 24 hours, then auto-deleted.");
-      await loadApp({ openMoodAfter: true, resetView: true });
     } catch (err) {
+      if ($("auth-error") && !$("auth-portal")?.classList.contains("hidden")) {
+        $("auth-error").textContent = err.message;
+        $("auth-error").classList.remove("hidden");
+      }
       showToast(err.message);
+    } finally {
+      state.authBusy = false;
+      setButtonLoading(activeBtn, false);
+      allDemoBtns.forEach((b) => {
+        b.disabled = false;
+      });
     }
   };
 
-  const runPreviewLogin = async () => {
+  const runPreviewLogin = async (triggerBtn = null, targetView = "home") => {
+    if (state.authBusy) return;
+    state.authBusy = true;
+    const activeBtn = triggerBtn && triggerBtn.tagName === "BUTTON" ? triggerBtn : $("preview-mindspace-btn");
+    setButtonLoading(activeBtn, true, "Opening Preview...");
     try {
-      await api("/api/auth/preview", "POST", {});
-      showToast("MindSpace preview ready.");
-      await loadApp({ resetView: true });
+      state.leftAnonIds.clear();
+      state.readNotifIds.clear();
+      const res = await api("/api/auth/preview", "POST", {});
+      if (!res?.authenticated) {
+        throw new Error("Preview session could not be confirmed.");
+      }
+      const data = await loadApp({ resetView: true, targetView });
+      if (!data?.authenticated || !data?.user) {
+        throw new Error("Could not verify preview workspace.");
+      }
+      showToast(
+        targetView !== "home" && VIEW_TITLES[targetView]
+          ? `Previewing ${VIEW_TITLES[targetView]} (read-only).`
+          : "MindSpace preview ready."
+      );
     } catch (err) {
       showToast(err.message);
+    } finally {
+      state.authBusy = false;
+      setButtonLoading(activeBtn, false);
     }
   };
 
-  $("demo-login-btn").onclick = runDemoLogin;
-  $("preview-mindspace-btn").onclick = runPreviewLogin;
-  if ($("hero-demo-btn")) $("hero-demo-btn").onclick = runDemoLogin;
-  if ($("landing-bottom-demo")) $("landing-bottom-demo").onclick = runDemoLogin;
-  if ($("hero-preview-btn")) $("hero-preview-btn").onclick = runPreviewLogin;
-  if ($("landing-preview-top")) $("landing-preview-top").onclick = runPreviewLogin;
+  $("demo-login-btn").onclick = (e) => runDemoLogin(e.currentTarget);
+  $("preview-mindspace-btn").onclick = (e) => runPreviewLogin(e.currentTarget, "home");
+  if ($("hero-demo-btn")) $("hero-demo-btn").onclick = (e) => runDemoLogin(e.currentTarget);
+  if ($("landing-bottom-demo")) $("landing-bottom-demo").onclick = (e) => runDemoLogin(e.currentTarget);
+  if ($("hero-preview-btn")) $("hero-preview-btn").onclick = (e) => runPreviewLogin(e.currentTarget, "home");
+  if ($("landing-preview-top")) $("landing-preview-top").onclick = (e) => runPreviewLogin(e.currentTarget, "home");
 
+  if ($("hero-explore-anchor")) {
+    $("hero-explore-anchor").onclick = (e) => {
+      e.preventDefault();
+      $("explore-experience")?.scrollIntoView({
+        behavior: document.body.classList.contains("low-bandwidth") ? "auto" : "smooth",
+      });
+    };
+  }
   if ($("landing-goto-signin")) $("landing-goto-signin").onclick = () => openAuthPortal("signin");
   if ($("landing-goto-register")) $("landing-goto-register").onclick = () => openAuthPortal("register");
   if ($("hero-explore-btn")) $("hero-explore-btn").onclick = () => openAuthPortal("register");
@@ -2465,25 +2766,30 @@ function bindEvents() {
   if ($("landing-brand-btn")) $("landing-brand-btn").onclick = openLandingShowcase;
 
   $("landing-mood-pills")?.querySelectorAll(".l-mood-pill").forEach((pill) => {
-    pill.onclick = () => {
-      const key = pill.dataset.lmood;
-      const item = LANDING_MOOD_PREVIEWS[key];
-      if (!item) return;
-      $("landing-mood-pills").querySelectorAll(".l-mood-pill").forEach((x) => x.classList.remove("active"));
-      pill.classList.add("active");
-      const orb = $("landing-aura-orb");
-      if (orb) {
-        orb.classList.remove("calm", "lonely", "nervous", "overwhelmed");
-        orb.classList.add(item.orbClass);
+    const activate = () => applyLandingMood(pill.dataset.lmood);
+    pill.onclick = activate;
+    pill.onmouseenter = activate;
+    pill.onfocus = activate;
+  });
+
+  document.querySelectorAll(".interactive-preview-card[data-preview-target]").forEach((card) => {
+    card.setAttribute("tabindex", "0");
+    card.setAttribute("role", "button");
+    const openTarget = () => runPreviewLogin(null, card.dataset.previewTarget || "home");
+    card.onclick = openTarget;
+    card.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openTarget();
       }
-      if ($("lm-title")) $("lm-title").textContent = item.title;
-      if ($("lm-body")) $("lm-body").textContent = item.body;
-      if ($("lm-action-hint")) $("lm-action-hint").textContent = item.hint;
     };
   });
 
   $("demo-upgrade-btn").onclick = async () => {
     sessionStorage.removeItem("mindspace_mood_seen");
+    state.leftAnonIds.clear();
+    state.readNotifIds.clear();
+    state.anonSearch = "";
     await api("/api/auth/logout", "POST", {});
     await loadApp({ resetView: true });
     openAuthPortal("register");
@@ -2491,10 +2797,33 @@ function bindEvents() {
 
   $("logout-btn").onclick = async () => {
     sessionStorage.removeItem("mindspace_mood_seen");
+    state.leftAnonIds.clear();
+    state.readNotifIds.clear();
+    state.anonSearch = "";
     await api("/api/auth/logout", "POST", {});
     openLandingShowcase();
     await loadApp({ resetView: true });
   };
+
+  $("notif-bell-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    updateNotificationsUI();
+    $("notif-popover")?.classList.toggle("hidden");
+  });
+  $("notif-popover")?.addEventListener("click", (e) => e.stopPropagation());
+  $("notif-mark-read")?.addEventListener("click", () => {
+    (state.data?.notifications || []).forEach((n) => state.readNotifIds.add(n.id));
+    updateNotificationsUI();
+  });
+  $("notif-list")?.addEventListener("click", (e) => {
+    const item = e.target instanceof Element ? e.target.closest(".notif-pop-item") : null;
+    if (!item) return;
+    if (item.dataset.notifId) state.readNotifIds.add(item.dataset.notifId);
+    updateNotificationsUI();
+    $("notif-popover")?.classList.add("hidden");
+    const target = item.dataset.notifTarget;
+    if (target && VIEW_TITLES[target]) switchView(target);
+  });
 
   document.querySelectorAll(".nav-item").forEach((b) => {
     b.onclick = () => switchView(b.dataset.view);
@@ -2503,6 +2832,7 @@ function bindEvents() {
   $("brand-home-btn").onclick = () => switchView("home");
   document.addEventListener("click", () => {
     document.querySelectorAll(".more-menu").forEach((m) => m.classList.add("hidden"));
+    $("notif-popover")?.classList.add("hidden");
   });
 
   $("edit-close-x").onclick = () => $("edit-post-modal").classList.add("hidden");
@@ -2584,7 +2914,7 @@ function bindEvents() {
     if (event.target === $("preview-action-modal")) closePreviewActionPrompt();
   };
 
-  const previewNavigationSelector = ".nav-item, #brand-home-btn, #open-mobile-nav, #close-mobile-nav, #urgent-help-btn, #logout-btn, #nudge-open-support, #nudge-dismiss, #preview-action-close-x, #preview-action-keep-browsing, #preview-action-signin, #preview-banner-signin, [data-goto], [data-cat], [data-atopic]";
+  const previewNavigationSelector = ".nav-item, #brand-home-btn, #open-mobile-nav, #close-mobile-nav, #urgent-help-btn, #logout-btn, #nudge-open-support, #nudge-dismiss, #preview-action-close-x, #preview-action-keep-browsing, #preview-action-signin, #preview-banner-signin, #notif-bell-btn, #notif-mark-read, .notif-pop-item, #anon-search-input, #anon-clear-filters, [data-goto], [data-cat], [data-atopic], [data-filter-circle], [data-bfilter]";
   document.addEventListener("click", (event) => {
     if (!isPreviewMode()) return;
     const control = event.target instanceof Element
@@ -2600,12 +2930,13 @@ function bindEvents() {
     const field = event.target instanceof Element
       ? event.target.closest("#app-shell input, #app-shell textarea, #app-shell select")
       : null;
-    if (!field) return;
+    if (!field || field.matches("#anon-search-input")) return;
     field.blur();
     showPreviewActionPrompt();
   }, true);
   document.addEventListener("beforeinput", (event) => {
     if (!isPreviewMode() || !event.target.closest?.("#app-shell input, #app-shell textarea")) return;
+    if (event.target.matches?.("#anon-search-input")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     showPreviewActionPrompt();

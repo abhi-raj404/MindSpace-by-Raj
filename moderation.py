@@ -36,8 +36,18 @@ BLOCKED_TERMS = {
 DISTRESS_KEYWORDS = {
     "hopeless",
     "hurt myself",
+    "harm myself",
+    "kill myself",
+    "end my life",
+    "taking my life",
+    "want to die",
+    "wanna die",
+    "don't want to live",
+    "dont want to live",
     "self harm",
     "self-harm",
+    "suicidal",
+    "end it all",
     "end it",
     "suicide",
     "no reason to live",
@@ -308,6 +318,37 @@ MOOD_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "unsure": {
+        "label": "Unsure",
+        "headline": "Not knowing exactly what you feel yet is completely okay.",
+        "summary": "You do not have to label everything right away—take a calm breath or browse softly.",
+        "exercise": {
+            "mode": "light",
+            "title": "Zero-Pressure Reminder",
+            "line": "Clarity often shows up after a small pause—explore whichever corner feels easiest right now.",
+            "steps": [],
+        },
+        "cards": [
+            {
+                "title": "Sort Thoughts Privately",
+                "desc": "Write whatever comes to mind without needing neat answers yet.",
+                "target_tab": "reflect",
+                "cta": "Open Private Reflection",
+            },
+            {
+                "title": "Browse Campus Stories",
+                "desc": "Read relatable experiences from peers navigating college life.",
+                "target_tab": "campus",
+                "cta": "Open Campus Community",
+            },
+            {
+                "title": "Sit in Quiet Study Room",
+                "desc": "Co-work silently with peers on a light 25-minute desk timer.",
+                "target_tab": "buddies",
+                "cta": "Visit Study Room",
+            },
+        ],
+    },
     "skip": {
         "label": "Skipped",
         "headline": "Welcome back to your quiet corner on campus.",
@@ -348,13 +389,22 @@ def generate_anonymous_alias() -> str:
 
 
 def check_text_safety(text: str) -> dict[str, Any]:
-    """Check user text for bullying/harassment and distress cues."""
+    """Check user text for distress cues and bullying/harassment."""
     lowered = text.lower().strip()
     if not lowered:
         return {
             "allowed": False,
             "reason": "Please write a message before submitting.",
             "show_helpline_nudge": False,
+        }
+
+    # Check first-person crisis/distress cues before generic blocked words (e.g., "want to die")
+    # so students in distress receive helpline care rather than a moderation error.
+    if any(keyword in lowered for keyword in DISTRESS_KEYWORDS):
+        return {
+            "allowed": True,
+            "reason": None,
+            "show_helpline_nudge": True,
         }
 
     for term in BLOCKED_TERMS:
@@ -369,11 +419,10 @@ def check_text_safety(text: str) -> dict[str, Any]:
                 "show_helpline_nudge": False,
             }
 
-    distress_hit = any(keyword in lowered for keyword in DISTRESS_KEYWORDS)
     return {
         "allowed": True,
         "reason": None,
-        "show_helpline_nudge": distress_hit,
+        "show_helpline_nudge": False,
     }
 
 
@@ -444,19 +493,65 @@ def _call_gemini_if_configured(user_text: str, history: list[dict[str, str]] | N
 def _detect_reflection_themes(text: str) -> set[str]:
     low = text.lower()
     themes: set[str] = set()
-    rules = {
-        "presentation": ("present", "project", "pitch", "viva", "interview", "stage", "speak", "speech", "demo", "judge", "audience"),
-        "nervous": ("nerv", "anxi", "anxio", "worr", "scare", "afraid", "fear", "panic", "tense", "jitter", "butterfl", "shaking"),
-        "loneliness": ("understand", "lonely", "alone", "left out", "introvert", "friend", "nobody", "no one"),
-        "academics": ("exam", "code", "coding", "python", "java", "marks", "grade", "behind", "study", "career", "assign", "quiz", "fail"),
-        "family": ("home", "family", "parent", "hostel", "money", "fee", "homesick", "roommate"),
-        "burnout": ("tired", "exhaust", "sleep", "burnout", "drain", "overwhelm", "headache", "heavy"),
-        "sadness": ("sad", "cry", "down", "low", "disappoint", "lost", "hopeless", "hurt"),
-        "positive": ("yes", "try", "will", "better", "calm", "step", "minute", "help", "okay", "ok", "thank", "good", "ready", "did"),
-        "stuck": ("still", "hard", "can't", "cant", "don't", "dont", "stuck", "not working", "worse", "so much"),
+    # exact: full words/phrases (\bterm\b); prefix: word-start stems (\bstem)
+    rules: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+        "presentation": (
+            ("project demo", "live demo", "class demo", "pitch", "viva", "stage", "audience", "slides"),
+            ("present", "project", "interview", "speak", "speech", "judge"),
+        ),
+        "nervous": (
+            (),
+            ("nerv", "anxi", "anxio", "worr", "scare", "afraid", "fear", "panic", "tense", "jitter", "butterfl", "shaking", "feling"),
+        ),
+        "crowd_lonely": (
+            ("around people", "in a crowd", "full of people", "with people", "nobody knows me", "no one knows me", "even when"),
+            ("surrounded", "crowded"),
+        ),
+        "loneliness": (
+            ("left out", "nobody understands", "no one understands"),
+            ("understand", "lonely", "alone", "introvert", "friend", "nobody", "no one"),
+        ),
+        "exam_fail": (
+            ("bad grade", "low marks", "did badly", "messed up", "flunk", "failed", "failing", "fail"),
+            ("backlog", "bombed"),
+        ),
+        "academics": (
+            ("code", "coding", "python", "java", "marks", "grade", "quiz", "test"),
+            ("exam", "behind", "study", "assign", "semester", "course"),
+        ),
+        "family": (
+            ("home", "mom", "dad", "fee", "fees", "hostel"),
+            ("family", "parent", "mother", "father", "money", "homesick", "roommate"),
+        ),
+        "confused": (
+            ("unsure", "don't know", "dont know", "what should i do", "direction", "career", "future", "lost", "meaning"),
+            ("confus", "uncertain"),
+        ),
+        "burnout": (
+            ("tired", "sleep", "drain", "headache", "heavy", "sleepy"),
+            ("exhaust", "burnout", "overwhelm"),
+        ),
+        "sadness": (
+            ("sad", "cry", "down", "low", "hurt", "heartbreak", "crying"),
+            ("disappoint", "hopeless", "guilt"),
+        ),
+        "good_day": (
+            ("good day", "great day", "best day", "really good", "happy", "proud", "excited", "passed", "solved", "won", "relieved", "smiled", "wonderful"),
+            ("gratef", "thankf"),
+        ),
+        "positive": (
+            ("yes", "try", "better", "calm", "okay", "ok", "good", "ready", "helped"),
+            ("thank",),
+        ),
+        "stuck": (
+            ("still", "hard", "can't", "cant", "stuck", "not working", "worse", "so much"),
+            (),
+        ),
     }
-    for theme, stems in rules.items():
-        if any(stem in low for stem in stems):
+    for theme, (exact_terms, prefix_terms) in rules.items():
+        if any(re.search(rf"\b{re.escape(t)}\b", low) for t in exact_terms) or any(
+            re.search(rf"\b{re.escape(p)}", low) for p in prefix_terms
+        ):
             themes.add(theme)
     return themes
 
@@ -468,114 +563,158 @@ def _build_local_companion_reply(user_text: str, prior: list[dict[str, str]]) ->
     ctx = set(cur)
     for msg in user_turns:
         ctx |= _detect_reflection_themes(msg)
+    low = user_text.lower()
 
-    # First-turn empathetic, topic-specific responses
+    # First-turn directly tailored, non-clinical responses
     if follow_up_count == 0:
+        if "good_day" in cur and not (cur & {"nervous", "sadness", "exam_fail", "burnout", "family"}):
+            return (
+                "I'm really glad today went well! Days like this deserve a moment to soak in. "
+                "What was the best part of your day?"
+            )
+        if ("exam_fail" in cur or "academics" in cur) and ("family" in cur or "parent" in low) and ("nervous" in cur or "scare" in low or "fail" in low):
+            return (
+                "It sounds like the exam result itself hurts, and you're also carrying real fear about how your parents might react. "
+                "Having both weights at the same time is exhausting. What worries you most about telling them?"
+            )
+        if "exam_fail" in cur:
+            return (
+                "Failing an exam or falling short of what you hoped for stings deeply, especially when you've been trying. "
+                "One test result reflects one moment under pressure, not your capability as a student. "
+                "When the sting settles a bit, do you feel more like venting what happened or thinking through one small next step?"
+            )
         if "presentation" in cur and ("nervous" in cur or "sadness" in cur or "burnout" in cur):
             return (
-                "Feeling nervous before presenting a project you worked hard on is completely natural—your mind cares about how it goes. "
-                "Try dropping your shoulders, taking three slow exhales longer than your inhales, and focusing on walking just one friendly listener through the first 30 seconds. "
+                "Feeling nervous before presenting a project you worked hard on makes complete sense—it shows you care about your work. "
+                "Try dropping your shoulders and taking three exhales longer than your inhales while picturing explaining just the opening to one friendly face. "
                 "Which part makes you feel most nervous right now: starting the opening, forgetting a detail, or answering questions?"
             )
         if "presentation" in cur:
             return (
-                "Preparing to present a project takes real energy, even when you know your work well. "
-                "You do not have to sound perfect—clear, honest enthusiasm about what you built connects far better than memorized lines. "
-                "Would it help to write out your first two opening sentences right here so they feel steady?"
+                "Preparing to present takes real energy, even when you know your topic well. "
+                "You do not have to sound rehearsed—honest clarity about what you built resonates far better than perfection. "
+                "Would jotting down your opening two lines right here help it feel steadier?"
+            )
+        if "crowd_lonely" in cur or ("loneliness" in cur and any(k in low for k in ("surrounded", "around", "people", "crowd", "class"))):
+            return (
+                "That can feel really difficult—being around people doesn't always mean feeling genuinely connected to them. "
+                "Do you feel that you haven't found people around campus you can comfortably be yourself around?"
             )
         if "nervous" in cur:
             return (
-                "When nerves build up, your body acts as if everything is urgent at once—even though you only need one small step right now. "
-                "Try placing both feet flat on the floor and taking one slow 4-second inhale followed by a 6-second exhale. "
-                "What is the main thing making you feel nervous right now?"
+                "When nerves build up, your body responds as if everything needs fixing at once. "
+                "Try placing both feet flat on the floor for a slow 4-second inhale and a 6-second exhale. "
+                "What feels like the main trigger making you nervous right now?"
+            )
+        if "confused" in cur:
+            return (
+                "Sitting with uncertainty about your direction or what comes next can quietly drain a lot of energy. "
+                "You don't need the whole semester mapped out tonight—just noticing what feels unclear is a valid starting point. "
+                "What part of things feels most up in the air for you right now?"
             )
         if "loneliness" in cur:
             return (
-                "Feeling unseen or misunderstood—especially around people your own age—can feel exhausting. "
-                "Your feelings make sense, and you do not have to force yourself into loud spaces to belong. "
-                "What is one part of what you're carrying right now that you wish someone simply listened to without judging?"
+                "Feeling disconnected or unseen—especially on a campus full of people your own age—is genuinely tough. "
+                "You do not have to force yourself into loud groups just to fit in. "
+                "What kind of connection feels missing right now: a quiet study partner, a real conversation, or simply feeling understood?"
             )
         if "academics" in cur:
             return (
-                "It is very common to feel like everyone else already has things figured out, especially in coursework or coding. "
-                "Real understanding grows through steady practice, not instant speed. "
-                "If we shrink this down to just today, what is one tiny 20-minute step that would help you feel a little steadier?"
+                "Comparing your pace against everyone else in class or coding can wear anyone down fast. "
+                "Understanding takes steady reps, not overnight speed. "
+                "If we shrink this down to just today, what is one tiny 20-minute focus step that would feel manageable?"
             )
         if "family" in cur:
             return (
-                "Balancing family expectations, financial worries, or living away from home while studying takes real energy. "
-                "Give yourself credit for navigating all of that quietly. "
-                "Would writing a little more about what feels heaviest—or checking in with someone you trust—help ease the load tonight?"
+                "Carrying family expectations, financial worries, or living away from home in a hostel takes quiet resilience. "
+                "Give yourself credit for navigating all of that alongside coursework. "
+                "What feels heaviest about the situation at home or with your family right now?"
             )
         if "burnout" in cur:
             return (
-                "It sounds like your mind and energy have been running nonstop. Stepping back to rest is healthy, not falling behind. "
+                "It sounds like your mind and body have been running nonstop. Pausing to recharge is maintenance, not laziness. "
                 "What is one thing on your plate today that can safely wait until tomorrow?"
             )
         if "sadness" in cur:
             return (
-                "Thank you for putting that hurt into words instead of bottling it up alone. Hard days are allowed to feel heavy without you needing an instant fix. "
-                "Would gentle distraction, a quiet walk, or talking to a trusted friend feel kindest right now?"
+                "Thank you for putting that hurt into words instead of keeping it all inside. Heavy days don't require you to force positivity. "
+                "Would resting, stepping out for fresh air, or talking with someone you trust feel kindest right now?"
             )
         return (
-            "Thank you for taking a quiet moment to put your thoughts into words. You do not have to solve everything at once. "
-            "Looking at what you wrote, what feels most needed for you right now—calming your body, sorting one next step, or simply being heard?"
+            "Thank you for putting your thoughts into words here. Take all the space you need—what stands out most for you in what you just shared?"
         )
 
     # Multi-turn follow-up responses carrying conversation context
-    if follow_up_count >= 3 and "positive" not in cur:
+    if follow_up_count >= 3 and "good_day" not in cur and "positive" not in cur:
         return (
-            "You have reflected honestly across several turns today, and you do not have to keep pushing your mind in circles. "
-            "Try stepping away from the screen for five quiet minutes, sipping some water, or reaching out to a friend or campus coordinator you trust."
+            "You have worked through several thoughtful turns today, and you don't need to untangle every detail in one sitting. "
+            "Stepping away from the screen for five quiet minutes, getting a glass of water, or talking with a trusted friend can help reset."
         )
 
-    if "positive" in cur and "nervous" not in cur and "stuck" not in cur:
+    if "good_day" in cur or ("positive" in cur and "nervous" not in cur and "stuck" not in cur and "sadness" not in cur):
+        if "good_day" in ctx:
+            return (
+                "Holding onto what made today go well is a great habit—small bright moments add up across the semester. "
+                "Enjoy the rest of your day without worrying about tomorrow just yet."
+            )
         if "presentation" in ctx:
             return (
-                "That sounds like a steady, grounded plan. Keep your opening simple, trust the work you actually built, and pause to breathe whenever you transition slides. "
-                "You've got this—even taking one calm breath beforehand makes a real difference."
+                "That sounds like a steady, grounded plan. Keep your opening simple, trust the work you actually built, and pause to breathe between sections."
+            )
+        if "exam_fail" in ctx or "family" in ctx:
+            return (
+                "Taking an honest, calm approach like that shows real courage—starting the conversation gently often eases half the tension beforehand."
             )
         return (
-            "That sounds like a really grounded step. Keep it light and gentle—even 10 or 15 calm minutes counts. "
-            "Whenever you want, grab some water, stretch your shoulders, or take a quiet breather."
+            "That sounds like a really grounded step. Keep it light and kind—even 10 calm minutes counts."
+        )
+
+    if "exam_fail" in ctx and ("family" in ctx or "parent" in low or "angry" in low or "disappoint" in low):
+        return (
+            "Facing their disappointment or worrying about their reaction can make one bad grade feel ten times heavier. "
+            "It can help to share both the result and one honest sentence about what you're already planning to adjust next. "
+            "Would writing out how you want to open that conversation here feel useful?"
         )
 
     if ("nervous" in cur or "stuck" in cur) and "presentation" in ctx:
         return (
-            "When nervousness spikes right before a project presentation, your adrenaline is just trying to prepare you—you don't have to eliminate it to do well. "
-            "Try two rounds of slow 4-second inhales and 6-second exhales right now, then remind yourself: nobody in the room expects perfection, they just want to see what you built. "
-            "Would running through just your first opening sentence here—or opening the Quiet Breathing Circle on Home—help right now?"
+            "When nervousness spikes right before a project presentation, your adrenaline is just gearing up—you don't have to erase it to speak well. "
+            "Try two slow 4-second inhales and 6-second exhales right now, then remember: nobody in the room expects perfection, they just want to hear what you built."
+        )
+
+    if "crowd_lonely" in ctx or "loneliness" in ctx:
+        return (
+            "Putting on a quiet smile around peers when you don't actually feel close to them is exhausting. "
+            "Sometimes starting with just one low-pressure shared activity—like sitting in the Quiet Study Room or joining one small Interest Circle—feels far more natural than big social groups."
         )
 
     if "nervous" in cur:
         return (
-            "Thank you for saying plainly how nervous you still feel—naming it openly takes away some of its grip. "
-            "Rather than jumping ahead to worst-case outcomes, bring your attention back to this room for 30 seconds: unclench your jaw, drop your shoulders, and breathe out slowly. "
-            "What is one tiny concrete thing within your control in the next 10 minutes?"
+            "Naming how nervous you still feel takes some of its edge off. "
+            "Bring your attention back to this room for 30 seconds: unclench your jaw, drop your shoulders, and breathe out slowly. "
+            "What is one tiny step within your control over the next 10 minutes?"
         )
 
     if "stuck" in cur or "sadness" in cur:
         return (
-            "Thank you for being honest that it still feels heavy—you do not have to force positivity. "
-            "If carrying this alone feels like too much right now, a 5-minute conversation with a friend, family member, or campus support desk can take real weight off. "
-            "Would a quick 5-minute screen break or opening our Support resources feel helpful?"
+            "Thank you for being honest that it still feels heavy—you don't have to force cheerfulness. "
+            "If carrying this alone feels too dense tonight, talking for 5 minutes with a friend, family member, or campus support desk can take real weight off. "
+            "Our Support tab also lists free 24x7 confidential helplines anytime you want a human voice."
         )
 
-    if any(w in user_text.lower() for w in ("friend", "talk", "listen", "peer", "club")):
+    if any(w in low for w in ("friend", "talk", "listen", "peer", "club")):
         return (
-            "Connection does not need a big group—even one quiet tea chat, study buddy, or honest check-in helps. "
-            "If you'd like low-pressure company without small talk, our Buddies & Quiet Study Room is always open."
+            "Real connection doesn't require a huge group—even one quiet tea chat, study buddy, or honest check-in makes a difference."
         )
 
     if "academics" in ctx:
         return (
-            "Staying in that comparison loop is exhausting, especially when coursework piles up. "
-            "Pick just one small concept or file to work on for 15 quiet minutes—nothing else needs solving tonight."
+            "Staying trapped in that comparison loop is exhausting when coursework stacks up. "
+            "Pick just one tiny file or question for 15 quiet minutes—nothing else needs solving right now."
         )
 
     return (
-        "I hear what you are adding—taking time to untangle these thoughts already eases some of the mental noise. "
-        "What feels like the kindest way to spend the next 15 minutes: tackling one tiny step, resting your eyes, or reaching out to someone?"
+        "Thank you for adding that context. Giving your thoughts a quiet place to land helps clear mental fog—what feels kindest for you to do next?"
     )
 
 
