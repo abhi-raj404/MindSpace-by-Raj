@@ -89,9 +89,33 @@ def _safe_int(value: Any, default: int = 0) -> int:
         return default
 
 
+def _sign_session(rand_part: str, user_id: int, is_preview: bool) -> str:
+    payload = f"{rand_part}.{user_id}.{int(is_preview)}"
+    sig = hmac.new(_ANON_LOCK_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    return f"{payload}.{sig}"
+
+
+def _verify_signed_session(token: str) -> tuple[int, bool] | None:
+    parts = token.split(".")
+    if len(parts) != 4:
+        return None
+    rand_part, uid_str, prev_str, sig = parts
+    try:
+        uid = int(uid_str)
+        is_preview = bool(int(prev_str))
+    except ValueError:
+        return None
+    payload = f"{rand_part}.{uid}.{int(is_preview)}"
+    expected = hmac.new(_ANON_LOCK_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    if not hmac.compare_digest(sig, expected):
+        return None
+    return uid, is_preview
+
+
 class MindSpaceHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, directory=STATIC_DIR, **kwargs)
+        kwargs.setdefault("directory", STATIC_DIR)
+        super().__init__(*args, **kwargs)
 
     def log_message(self, format: str, *args: Any) -> None:
         return
@@ -130,14 +154,9 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
         morsel = cookie.get("mindspace_session")
         return morsel.value if morsel else None
 
-    def _get_current_user(self) -> dict[str, Any] | None:
-        token = self._get_session_token()
-        if not token:
-            return None
-        conn = db.get_connection()
-        if db.purge_expired_demo_accounts(conn):
-            conn.commit()
-        row = conn.execute(
+    @staticmethod
+    def _fetch_session_row(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
+        return conn.execute(
             """
             SELECT u.id, u.username, u.email, u.display_name, u.role, u.campus_id, u.interests, u.use_nickname,
                    u.private_reflections, u.mood_popup_enabled, u.gentle_notifications, u.low_bandwidth,
@@ -151,6 +170,49 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
             """,
             (token,),
         ).fetchone()
+
+    def _get_current_user(self) -> dict[str, Any] | None:
+        token = self._get_session_token()
+        if not token:
+            return None
+        conn = db.get_connection()
+        if db.purge_expired_demo_accounts(conn):
+            conn.commit()
+        row = self._fetch_session_row(conn, token)
+        if not row and (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")):
+            recovered = _verify_signed_session(token)
+            if recovered:
+                rec_uid, rec_preview = recovered
+                target = conn.execute("SELECT id FROM users WHERE id = ?", (rec_uid,)).fetchone()
+                if not target and rec_preview:
+                    target = conn.execute(
+                        "SELECT id FROM users WHERE username = 'wellness_demo' AND role = 'wellness_team'"
+                    ).fetchone()
+                if not target and not rec_preview:
+                    now = datetime.now()
+                    now_str = now.strftime("%Y-%m-%d %H:%M")
+                    exp_str = (now + timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+                    tag = secrets.token_hex(3)
+                    cur = conn.execute(
+                        """
+                        INSERT INTO users (
+                            username, email, password_hash, display_name, role, campus_id, interests,
+                            use_nickname, private_reflections, mood_popup_enabled, gentle_notifications,
+                            low_bandwidth, is_demo, demo_expires_at, onboarding_done, consent_accepted, created_at
+                        ) VALUES (?, '', ?, ?, 'student', 1, 'Coding and Technology,Reading,Fitness', 1, 1, 1, 1, 0, 1, ?, 1, 1, ?)
+                        """,
+                        (f"demo_stu_{tag}", db.hash_password(secrets.token_hex(12)), f"DemoStudent_{tag[:4]}", exp_str, now_str),
+                    )
+                    target_uid = int(cur.lastrowid)
+                else:
+                    target_uid = int(target["id"]) if target else 0
+                if target_uid:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO sessions (token, user_id, created_at, is_preview) VALUES (?, ?, ?, ?)",
+                        (token, target_uid, datetime.now().strftime("%Y-%m-%d %H:%M"), int(rec_preview)),
+                    )
+                    conn.commit()
+                    row = self._fetch_session_row(conn, token)
         conn.close()
         if not row:
             return None
@@ -173,7 +235,7 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
         return user
 
     def _create_session_cookie(self, user_id: int, is_preview: bool = False) -> str:
-        token = secrets.token_urlsafe(32)
+        token = _sign_session(secrets.token_urlsafe(24), user_id, is_preview)
         conn = db.get_connection()
         conn.execute(
             "INSERT INTO sessions (token, user_id, created_at, is_preview) VALUES (?, ?, ?, ?)",
@@ -185,6 +247,11 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+
+        if path == "/favicon.ico":
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.end_headers()
+            return
 
         if path == "/api/bootstrap":
             self._handle_bootstrap()

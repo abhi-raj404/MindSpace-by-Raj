@@ -10,7 +10,10 @@ import sqlite3
 from datetime import datetime, timedelta
 from typing import Any
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mindspace.db")
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_USE_TMP_DB = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) or not os.access(_BASE_DIR, os.W_OK)
+DB_PATH = os.environ.get("MINDSPACE_DB_PATH") or os.path.join("/tmp" if _USE_TMP_DB else _BASE_DIR, "mindspace.db")
+_INITIALIZING_DB = False
 
 COMMUNITY_CATEGORIES = [
     "College Life",
@@ -41,6 +44,8 @@ ROLES = {
 
 
 def get_connection() -> sqlite3.Connection:
+    if not _INITIALIZING_DB and (not os.path.exists(DB_PATH) or os.path.getsize(DB_PATH) == 0):
+        init_db()
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -69,7 +74,28 @@ def _ensure_column(cur: sqlite3.Cursor, table: str, col: str, definition: str) -
 
 def init_db() -> None:
     """Create tables, migrate legacy columns safely, and seed multi-campus data."""
-    conn = get_connection()
+    global _INITIALIZING_DB
+    if _INITIALIZING_DB:
+        return
+    _INITIALIZING_DB = True
+    try:
+        db_dir = os.path.dirname(os.path.abspath(DB_PATH))
+        if db_dir:
+            os.makedirs(db_dir, exist_ok=True)
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+    except Exception:
+        _INITIALIZING_DB = False
+        raise
+    try:
+        _init_db_inner(conn)
+    finally:
+        _INITIALIZING_DB = False
+        conn.close()
+
+
+def _init_db_inner(conn: sqlite3.Connection) -> None:
     cur = conn.cursor()
 
     cur.executescript(
@@ -577,7 +603,6 @@ def init_db() -> None:
 
     purge_expired_demo_accounts(conn)
     conn.commit()
-    conn.close()
 
 
 def delete_user_records(conn: sqlite3.Connection, uid: int, keep_primary_demo: bool = False) -> None:
