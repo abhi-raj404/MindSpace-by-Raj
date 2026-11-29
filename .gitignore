@@ -1,0 +1,48 @@
+# Database — contains user data, never commit
+mindspace.db
+*.db
+*.sqlite
+*.sqlite3
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pyo
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Environment / secrets
+.env
+*.env
+.env.*
+
+# Logs
+*.log
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node (if any)
+node_modules/
+
+# Temp
+*.tmp
+*.temp
+
+# Presentation & PDF files (excluded from repo)
+*.pdf
+*.pptx
+MindSpace_*_Slides.html
+MindSpace_PuneHacks_Template.html
+MindSpace_Speaker_Script.md
+build_*.py
+generate_presentation.py
+template_assets/

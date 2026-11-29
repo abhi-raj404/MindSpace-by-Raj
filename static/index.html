@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MindSpace — Your Quiet Corner on Campus</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Quick Hide Overlay (Shared Screen Privacy for Hostels & Libraries) -->
+  <div id="quick-hide-screen" class="quick-hide hidden" role="dialog" aria-label="Study notes privacy screen">
+    <div class="qh-card">
+      <div class="qh-top">
+        <span class="pill">CS101 • Lecture Notes</span>
+        <button id="exit-quick-hide" class="btn btn-primary" type="button">Return to MindSpace</button>
+      </div>
+      <h2>Python &amp; Java Fundamentals — Week 4 Summary</h2>
+      <p class="muted">Quick Hide mode is active so your personal reflections or anonymous conversations stay private on shared screens.</p>
+      <pre class="qh-code">def check_progress(topics):
+    for idx, topic in enumerate(topics, start=1):
+        print(f"{idx}. Practice {topic} steadily")
+
+check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
+    </div>
+  </div>
+
+  <!-- Toast & Distress Safety Banner -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <div id="preview-action-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="preview-action-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">MindSpace Preview</span>
+          <h2 id="preview-action-title">Want to join in?</h2>
+        </div>
+        <button id="preview-action-close-x" class="icon-btn" type="button" aria-label="Keep browsing">&times;</button>
+      </div>
+      <p class="muted">You’re exploring a read-only preview. Sign in to post, check in, react, or save your progress.</p>
+      <div class="modal-actions">
+        <button id="preview-action-keep-browsing" class="btn btn-outline" type="button">Keep Browsing</button>
+        <button id="preview-action-signin" class="btn btn-primary" type="button">Sign In</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth / Landing Screen -->
+  <div id="auth-view" class="auth-shell hidden">
+    <header class="landing-nav">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <div class="brand-name">MindSpace</div>
+          <div class="brand-sub">Your Quiet Corner on Campus.</div>
+        </div>
+      </div>
+      <div class="startup-pill">
+        <strong>Campus-Isolated Peer Space</strong>
+        <span>Calm &bull; Privacy-First &bull; Zero Ads</span>
+      </div>
+    </header>
+
+    <main class="landing-grid">
+      <section class="landing-hero">
+        <span class="eyebrow">PS 05 &bull; Everyday Student Well-Being</span>
+        <h1>A calm corner for every campus to belong and speak freely.</h1>
+        <p class="hero-copy">
+          Select your college campus to connect with peers inside your own private campus space, speak safely in the zero-ID <strong>Anonymous Space</strong>, reflect privately, and access verified support—without streaks or judgement.
+        </p>
+
+        <ul class="landing-list">
+          <li><strong>Campus-Scoped Community</strong> — Share college life &amp; study tips only with peers from your campus.</li>
+          <li><strong>Anonymous Space</strong> — Ask without judgement or express stress using temporary aliases.</li>
+          <li><strong>Private Reflection &amp; Insights</strong> — Personal journal patterns plus k-anonymized campus themes.</li>
+        </ul>
+
+        <div class="landing-credit">
+          Built by THE QUIET COLLECTIVE (Abhijeet Raj) &bull; Independent Student Well-Being Platform
+        </div>
+      </section>
+
+      <section class="auth-card">
+        <div id="auth-main-panel">
+        <div class="auth-tabs" role="tablist">
+          <button id="tab-signin" class="auth-tab active" type="button">Sign In</button>
+          <button id="tab-register" class="auth-tab" type="button">Create Account</button>
+        </div>
+
+        <form id="auth-form" class="stack">
+          <div class="field">
+            <label id="auth-user-label" for="auth-username">Email or Username</label>
+            <input id="auth-username" type="text" placeholder="e.g., abhijeet or you@college.edu" required minlength="3" />
+          </div>
+          <div id="register-extra-wrap" class="stack hidden">
+            <div class="field">
+              <label for="auth-email">Email Address</label>
+              <input id="auth-email" type="email" placeholder="e.g., you@college.edu" maxlength="120" />
+              <span class="tiny-note" style="margin-top:2px;">Prevents spam accounts. Kept strictly private—never shown on your profile or in Anonymous Space.</span>
+            </div>
+            <div class="field">
+              <label for="auth-display">Display Nickname (optional)</label>
+              <input id="auth-display" type="text" placeholder="e.g., QuietCedar_01" />
+            </div>
+            <div class="field">
+              <label for="auth-role">Your Role on Campus</label>
+              <select id="auth-role">
+                <option value="student">Student</option>
+                <option value="club_lead">Student Club / Peer Coordinator</option>
+                <option value="wellness_team">Campus Wellness Team / Counsellor</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="auth-campus">Your Campus Space</label>
+              <select id="auth-campus"></select>
+              <div id="new-campus-fields" class="stack hidden" style="margin-top:6px;">
+                <input id="auth-new-campus-name" type="text" placeholder="College or University Name" maxlength="90" />
+                <input id="auth-new-campus-city" type="text" placeholder="City (optional, e.g., Pune)" maxlength="50" />
+              </div>
+              <span class="tiny-note" style="margin-top:2px;">Your feeds stay inside your chosen campus—never mixed with strangers outside.</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="auth-password">Password</label>
+            <div class="password-wrap">
+              <input id="auth-password" type="password" placeholder="At least 4 characters" required minlength="4" />
+              <button id="toggle-password-btn" class="pwd-eye-btn" type="button" aria-label="Show password" title="Show or hide password">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+            <div id="forgot-link-row" style="display:flex; justify-content:flex-end; margin-top:2px;">
+              <button id="forgot-password-btn" class="text-link-btn" type="button">Forgot password?</button>
+            </div>
+          </div>
+          <div id="auth-error" class="inline-error hidden"></div>
+          <button id="auth-submit-btn" class="btn btn-primary btn-full" type="submit">Sign In to MindSpace</button>
+        </form>
+
+        <div class="divider-or"><span>or try a 24-hour preview</span></div>
+
+        <div class="stack" style="gap:8px;">
+          <button id="demo-login-btn" class="btn btn-soft btn-full" type="button">
+            Continue as Demo Student (24h Preview)
+          </button>
+          <button id="preview-mindspace-btn" class="btn btn-outline btn-sm btn-full" type="button">
+            Preview MindSpace
+          </button>
+        </div>
+        <p class="tiny-note">
+          The student demo is temporary. Preview MindSpace is read-only; sign in to participate.
+        </p>
+        </div>
+
+        <!-- Forgot Password (Email OTP Flow) -->
+        <div id="forgot-panel" class="stack hidden">
+          <button id="forgot-back-btn" class="text-link-btn" type="button" style="text-align:left;">&larr; Back to Sign In</button>
+          <div>
+            <h3 style="margin-bottom:4px;">Reset your password</h3>
+            <p id="forgot-sub" class="muted" style="font-size:0.88rem; margin:0;">Enter your email or username and we will send a 6-digit verification code.</p>
+          </div>
+
+          <form id="forgot-req-form" class="stack">
+            <div class="field">
+              <label for="forgot-identifier">Email or Username</label>
+              <input id="forgot-identifier" type="text" placeholder="e.g., you@college.edu or abhijeet" required minlength="3" />
+            </div>
+            <button class="btn btn-primary btn-full" type="submit">Send Verification Code</button>
+          </form>
+
+          <form id="forgot-verify-form" class="stack hidden">
+            <div id="forgot-demo-otp-box" class="otp-preview-box hidden"></div>
+            <div class="field">
+              <label for="forgot-otp">6-Digit Code</label>
+              <input id="forgot-otp" class="otp-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required />
+            </div>
+            <button class="btn btn-primary btn-full" type="submit">Verify Code</button>
+            <button id="forgot-resend-btn" class="btn btn-ghost btn-sm btn-full" type="button">Resend Verification Code</button>
+          </form>
+
+          <form id="forgot-reset-form" class="stack hidden">
+            <div class="field">
+              <label for="forgot-new-pwd">New Password</label>
+              <div class="password-wrap">
+                <input id="forgot-new-pwd" type="password" placeholder="At least 4 characters" required minlength="4" />
+                <button id="toggle-forgot-pwd1" class="pwd-eye-btn" type="button" aria-label="Show password"></button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="forgot-confirm-pwd">Confirm New Password</label>
+              <div class="password-wrap">
+                <input id="forgot-confirm-pwd" type="password" placeholder="Re-enter new password" required minlength="4" />
+                <button id="toggle-forgot-pwd2" class="pwd-eye-btn" type="button" aria-label="Show password"></button>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-full" type="submit">Update Password &amp; Sign In</button>
+          </form>
+
+          <div id="forgot-error" class="inline-error hidden"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Main Authenticated App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <button id="brand-home-btn" class="brand-lockup brand-btn" type="button" title="Go to Home Dashboard">
+          <span class="brand-mark" aria-hidden="true">M</span>
+          <div>
+            <div class="brand-name">MindSpace</div>
+            <div class="brand-sub">Your Quiet Corner</div>
+          </div>
+        </button>
+        <button id="close-mobile-nav" class="icon-btn mobile-only" type="button" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <nav class="nav-list" aria-label="Main sections">
+        <button class="nav-item active" data-view="home" type="button">
+          <span class="nav-dot"></span>Home Dashboard
+        </button>
+        <button class="nav-item" data-view="campus" type="button">
+          <span class="nav-dot"></span>Campus Community
+        </button>
+        <button class="nav-item" data-view="anonymous" type="button">
+          <span class="nav-dot"></span>Anonymous Space
+        </button>
+        <button class="nav-item" data-view="reflect" type="button">
+          <span class="nav-dot"></span>Private Reflection
+        </button>
+        <button class="nav-item" data-view="circles" type="button">
+          <span class="nav-dot"></span>Interest Circles
+        </button>
+        <button class="nav-item" data-view="buddies" type="button">
+          <span class="nav-dot"></span>Buddies &amp; Activities
+        </button>
+        <button class="nav-item" data-view="support" type="button">
+          <span class="nav-dot"></span>Counsellors &amp; Support
+        </button>
+        <button class="nav-item" data-view="insights" type="button">
+          <span class="nav-dot"></span>Campus Insights
+        </button>
+        <button class="nav-item" data-view="settings" type="button">
+          <span class="nav-dot"></span>Privacy &amp; Settings
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="sidebar-campus-card" class="campus-side-card">
+          <strong id="sidebar-campus-name">Your Campus Space</strong>
+          <span id="sidebar-role-label">Student</span>
+        </div>
+        <button id="logout-btn" class="btn btn-ghost btn-full" type="button">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="open-mobile-nav" class="icon-btn mobile-only" type="button" aria-label="Open navigation">&#9776;</button>
+          <div>
+            <div id="topbar-title" class="topbar-title">Home Dashboard</div>
+            <div id="topbar-user" class="topbar-sub">Signed in</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="open-mood-btn" class="btn btn-soft btn-sm" type="button">Check In Mood</button>
+          <button id="quick-hide-btn" class="btn btn-outline btn-sm" type="button" title="Hide personal screen immediately">Quick Hide</button>
+          <button id="urgent-help-btn" class="btn btn-terra-outline btn-sm" type="button">Urgent Support</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- 24-Hour Temporary Demo Account Banner -->
+        <div id="demo-banner" class="demo-banner hidden" role="status">
+          <div>
+            <strong>Demo Account (<span id="demo-expiry-text">24 hours remaining</span>)</strong>
+            <span id="demo-banner-message">All data in this temporary demo account is automatically deleted after 24 hours. Create an account for your full experience.</span>
+          </div>
+          <button id="demo-upgrade-btn" class="btn btn-primary btn-sm" type="button">Create Account</button>
+        </div>
+
+        <div id="preview-banner" class="demo-banner hidden" role="status">
+          <div>
+            <strong>Read-only preview</strong>
+            <span>Explore MindSpace freely. Sign in to take part and save your progress.</span>
+          </div>
+          <button id="preview-banner-signin" class="btn btn-primary btn-sm" type="button">Sign In</button>
+        </div>
+
+        <!-- Distress Support Nudge Banner (shown gently when needed) -->
+        <div id="helpline-nudge" class="nudge-banner hidden" role="region" aria-label="Support resources">
+          <div>
+            <strong>You do not have to carry heavy feelings alone.</strong>
+            <span>Verified 24x7 support is free and confidential: Tele-MANAS <b>14416</b> / Kiran <b>1800-599-0019</b>.</span>
+          </div>
+          <div class="nudge-actions">
+            <button id="nudge-open-support" class="btn btn-primary btn-sm" type="button">Open Support</button>
+            <button id="nudge-dismiss" class="btn btn-ghost btn-sm" type="button">Dismiss</button>
+          </div>
+        </div>
+
+        <!-- VIEW: HOME -->
+        <section id="view-home" class="view active"></section>
+
+        <!-- VIEW: CAMPUS COMMUNITY -->
+        <section id="view-campus" class="view hidden"></section>
+
+        <!-- VIEW: ANONYMOUS SPACE -->
+        <section id="view-anonymous" class="view hidden"></section>
+
+        <!-- VIEW: PRIVATE REFLECTION -->
+        <section id="view-reflect" class="view hidden"></section>
+
+        <!-- VIEW: INTEREST CIRCLES -->
+        <section id="view-circles" class="view hidden"></section>
+
+        <!-- VIEW: BUDDIES & ACTIVITIES -->
+        <section id="view-buddies" class="view hidden"></section>
+
+        <!-- VIEW: COUNSELLORS & SUPPORT -->
+        <section id="view-support" class="view hidden"></section>
+
+        <!-- VIEW: CAMPUS WELLNESS INSIGHTS -->
+        <section id="view-insights" class="view hidden"></section>
+
+        <!-- VIEW: PRIVACY & SETTINGS -->
+        <section id="view-settings" class="view hidden"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ONBOARDING MODAL -->
+  <div id="onboarding-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="onb-title">
+    <div class="modal-card modal-lg">
+      <span class="eyebrow">Welcome to MindSpace</span>
+      <h2 id="onb-title">Set up your comfort &amp; privacy preferences</h2>
+      <p class="muted">You choose what to share and what stays completely private. We never ask for unnecessary personal details.</p>
+
+      <div class="privacy-explainer-grid">
+        <div class="exp-box">
+          <strong>Public Campus Community</strong>
+          <span>Uses your chosen display name or nickname across campus posts &amp; circles.</span>
+        </div>
+        <div class="exp-box">
+          <strong>Private Reflections</strong>
+          <span>Scoped strictly to your account. Never visible to peers, admins, or profiles.</span>
+        </div>
+        <div class="exp-box accent">
+          <strong>Anonymous Space</strong>
+          <span>Stored separately with rotating aliases. Automated safety moderation still applies.</span>
+        </div>
+      </div>
+
+      <form id="onboarding-form" class="stack">
+        <div class="field">
+          <label for="onb-display">Choose your Display Name / Nickname</label>
+          <input id="onb-display" type="text" required maxlength="32" />
+        </div>
+
+        <div class="field">
+          <label>Select a few interests (helps suggest relevant circles &amp; buddies)</label>
+          <div id="onb-interests" class="chip-select"></div>
+        </div>
+
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <input id="onb-nickname" type="checkbox" checked />
+            <span>Use nickname mode publicly in Campus Community</span>
+          </label>
+          <label class="toggle-row">
+            <input id="onb-private" type="checkbox" checked />
+            <span>Keep all reflections &amp; mood check-ins private by default</span>
+          </label>
+          <label class="toggle-row">
+            <input id="onb-popup" type="checkbox" checked />
+            <span>Show the optional "How are you feeling today?" check-in when I open MindSpace</span>
+          </label>
+          <label class="toggle-row consent-row">
+            <input id="onb-consent" type="checkbox" checked required />
+            <span>I understand MindSpace is a peer &amp; reflection community (not medical diagnosis) and agree to keep interactions respectful and anti-bullying.</span>
+          </label>
+        </div>
+
+        <button class="btn btn-primary btn-full" type="submit">Save &amp; Enter MindSpace</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MOOD CHECK-IN POPUP MODAL -->
+  <div id="mood-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mood-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">Optional Check-In</span>
+          <h2 id="mood-title">How are you feeling today?</h2>
+        </div>
+        <button id="mood-skip-x" class="icon-btn" type="button" aria-label="Skip check-in">&times;</button>
+      </div>
+      <p class="muted">Completely optional and private by default. Choose what fits right now to personalize your homepage—or skip anytime.</p>
+
+      <div id="mood-options" class="mood-grid">
+        <button class="mood-btn" data-mood="happy" type="button"><span>&#128522;</span>Happy</button>
+        <button class="mood-btn" data-mood="calm" type="button"><span>&#128578;</span>Calm</button>
+        <button class="mood-btn" data-mood="okay" type="button"><span>&#128528;</span>Okay</button>
+        <button class="mood-btn" data-mood="stressed" type="button"><span>&#128543;</span>Stressed</button>
+        <button class="mood-btn" data-mood="sad" type="button"><span>&#128532;</span>Sad</button>
+        <button class="mood-btn" data-mood="lonely" type="button"><span>&#129402;</span>Lonely</button>
+        <button class="mood-btn" data-mood="overwhelmed" type="button"><span>&#128547;</span>Overwhelmed</button>
+      </div>
+
+      <div class="field" style="margin-top:14px;">
+        <label for="mood-note">Optional 1-line note (saved privately to your account)</label>
+        <input id="mood-note" type="text" maxlength="250" placeholder="e.g., Nervous about coding quiz, or had a good walk..." />
+      </div>
+
+      <div class="modal-actions">
+        <button id="mood-skip-btn" class="btn btn-ghost" type="button">Skip for now</button>
+        <button id="mood-save-btn" class="btn btn-primary" type="button" disabled>Personalize My Space</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT POST MODAL -->
+  <div id="edit-post-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-post-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">Edit Your Post</span>
+          <h2 id="edit-post-title">Update your message</h2>
+        </div>
+        <button id="edit-close-x" class="icon-btn" type="button" aria-label="Close edit">&times;</button>
+      </div>
+      <form id="edit-post-form" class="stack" style="margin-top:12px;">
+        <div id="edit-title-wrap" class="field">
+          <label for="edit-title-input">Title</label>
+          <input id="edit-title-input" type="text" maxlength="120" />
+        </div>
+        <div class="field">
+          <label for="edit-body-input">Message</label>
+          <textarea id="edit-body-input" required maxlength="900"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button id="edit-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LEAVE / WITHDRAW REASON MODAL -->
+  <div id="reason-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reason-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span id="reason-eyebrow" class="eyebrow">Optional Feedback</span>
+          <h2 id="reason-title">Leaving this space?</h2>
+        </div>
+        <button id="reason-close-x" class="icon-btn" type="button" aria-label="Close">&times;</button>
+      </div>
+      <p id="reason-desc" class="muted">Sharing why is completely optional and helps keep MindSpace welcoming—you can always skip.</p>
+      <div id="reason-chips" class="chip-select" style="margin:12px 0;"></div>
+      <div class="field">
+        <label for="reason-input">Anything else you'd like to share (optional)</label>
+        <input id="reason-input" type="text" maxlength="220" placeholder="Optional reason..." />
+      </div>
+      <div class="modal-actions">
+        <button id="reason-skip-btn" class="btn btn-ghost" type="button">Skip &amp; Continue</button>
+        <button id="reason-submit-btn" class="btn btn-primary" type="button">Submit Reason &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
