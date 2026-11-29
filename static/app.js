@@ -51,13 +51,107 @@ const BUDDY_ACTIVITIES = [
   "Hobby activities",
 ];
 
+const CIRCLE_TONES = {
+  "Coding and Technology": "tone-blue",
+  Gaming: "tone-lavender",
+  Music: "tone-rose",
+  "Art and Creativity": "tone-terra",
+  Reading: "tone-honey",
+  Fitness: "tone-sage",
+  "Startups and Entrepreneurship": "tone-peach",
+  "Study Groups": "tone-slate",
+};
+
+const MOOD_SVGS = {
+  happy: `<svg width="46" height="46" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#E7C98E" fill-opacity="0.45" stroke="#536E4D" stroke-width="2"/><path d="M14 17c.8-1.5 2.4-1.5 3.2 0M22.8 17c.8-1.5 2.4-1.5 3.2 0" stroke="#3D302A" stroke-width="2" stroke-linecap="round"/><path d="M14 23.5c1.8 2.8 10.2 2.8 12 0" stroke="#94442C" stroke-width="2.1" stroke-linecap="round"/></svg>`,
+  calm: `<svg width="46" height="46" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#A9B9A3" fill-opacity="0.45" stroke="#3F573A" stroke-width="2"/><path d="M13 17.5h4M23 17.5h4" stroke="#3D302A" stroke-width="2" stroke-linecap="round"/><path d="M15 24c2 1.8 8 1.8 10 0" stroke="#3F573A" stroke-width="2" stroke-linecap="round"/></svg>`,
+  okay: `<svg width="46" height="46" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#A9BBD0" fill-opacity="0.42" stroke="#46607E" stroke-width="2"/><circle cx="15" cy="17.5" r="1.5" fill="#3D302A"/><circle cx="25" cy="17.5" r="1.5" fill="#3D302A"/><line x1="14.5" y1="24.5" x2="25.5" y2="24.5" stroke="#46607E" stroke-width="2" stroke-linecap="round"/></svg>`,
+  stressed: `<svg width="46" height="46" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#D98B70" fill-opacity="0.38" stroke="#94442C" stroke-width="2"/><path d="M13 15.5l4 1.8M27 15.5l-4 1.8" stroke="#3D302A" stroke-width="1.9" stroke-linecap="round"/><path d="M14 25.5c1.5-1.5 3 1.5 4.5 0s3 1.5 4.5 0 3 1.5 3 0" stroke="#94442C" stroke-width="2" stroke-linecap="round"/></svg>`,
+  sad: `<svg width="46" height="46" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#A9BBD0" fill-opacity="0.48" stroke="#46607E" stroke-width="2"/><circle cx="15" cy="17.5" r="1.5" fill="#3D302A"/><circle cx="25" cy="17.5" r="1.5" fill="#3D302A"/><path d="M15 26c2-2 8-2 10 0" stroke="#46607E" stroke-width="2" stroke-linecap="round"/></svg>`,
+  lonely: `<svg width="46" height="46" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#D9A7A0" fill-opacity="0.42" stroke="#8F4F48" stroke-width="2"/><circle cx="15" cy="17.5" r="1.5" fill="#3D302A"/><circle cx="25" cy="17.5" r="1.5" fill="#3D302A"/><path d="M15.5 25.5c1.5-1.8 7.5-1.8 9 0" stroke="#753F39" stroke-width="2" stroke-linecap="round"/></svg>`,
+  overwhelmed: `<svg width="46" height="46" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#FAEBE4" stroke="#B85D40" stroke-width="2"/><path d="M13 17l3.5 1.5-3.5 1.5M27 17l-3.5 1.5 3.5 1.5" stroke="#3D302A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="20" cy="25.5" rx="3.2" ry="2.2" fill="#94442C" fill-opacity="0.35" stroke="#94442C" stroke-width="1.8"/></svg>`,
+  unsure: `<svg width="46" height="46" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#C8B6D9" fill-opacity="0.45" stroke="#5D4776" stroke-width="2"/><circle cx="15" cy="18" r="1.5" fill="#3D302A"/><circle cx="25" cy="18" r="1.5" fill="#3D302A"/><path d="M15 24.5h9" stroke="#5D4776" stroke-width="2" stroke-linecap="round"/><circle cx="30" cy="9" r="2.2" fill="#A9BBD0"/></svg>`,
+};
+
+const PAGE_SCENES = {
+  campus: `<svg width="152" height="108" viewBox="0 0 152 108" fill="none" aria-hidden="true">
+    <ellipse cx="76" cy="56" rx="64" ry="44" fill="#EDF3EC"/>
+    <path d="M26 78C36 42 54 28 76 28C98 28 116 42 126 78" stroke="#A9B9A3" stroke-width="2.2" stroke-dasharray="5 4"/>
+    <g class="svg-sway"><path d="M36 46C24 38 26 22 40 24C50 26 50 40 36 46Z" fill="#A9B9A3" stroke="#536E4D" stroke-width="1.6"/></g>
+    <g class="svg-float-slow">
+      <circle cx="56" cy="52" r="10" fill="#F3D6C3" stroke="#3D302A" stroke-width="1.7"/>
+      <path d="M41 82C42 68 48 64 56 64C64 64 70 68 71 82H41Z" fill="#A9B9A3" stroke="#3F573A" stroke-width="1.7"/>
+    </g>
+    <g class="svg-float-alt">
+      <circle cx="96" cy="48" r="10" fill="#E6C5B2" stroke="#3D302A" stroke-width="1.7"/>
+      <path d="M81 82C82 66 88 60 96 60C104 60 110 66 111 82H81Z" fill="#A9BBD0" stroke="#46607E" stroke-width="1.7"/>
+    </g>
+    <path d="M76 36L78 41L83 43L78 45L76 50L74 45L69 43L74 41Z" fill="#E7C98E" class="svg-twinkle"/>
+  </svg>`,
+  anonymous: `<svg width="152" height="108" viewBox="0 0 152 108" fill="none" aria-hidden="true">
+    <ellipse cx="76" cy="56" rx="64" ry="44" fill="#FAF0EE"/>
+    <g class="svg-bubble-rise">
+      <rect x="22" y="24" width="66" height="34" rx="14" fill="#FFFFFF" stroke="#D9A7A0" stroke-width="2"/>
+      <line x1="34" y1="36" x2="72" y2="36" stroke="#8F4F48" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="34" y1="45" x2="58" y2="45" stroke="#D9A7A0" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+    <g class="svg-bubble-rise-alt">
+      <rect x="64" y="54" width="66" height="32" rx="14" fill="#FAEBE4" stroke="#B85D40" stroke-width="2"/>
+      <circle cx="80" cy="70" r="3" fill="#B85D40"/><circle cx="92" cy="70" r="3" fill="#B85D40"/><circle cx="104" cy="70" r="3" fill="#B85D40"/>
+    </g>
+    <path d="M120 20L122 25L127 27L122 29L120 34L118 29L113 27L118 25Z" fill="#E7C98E" class="svg-twinkle"/>
+  </svg>`,
+  reflect: `<svg width="152" height="108" viewBox="0 0 152 108" fill="none" aria-hidden="true">
+    <ellipse cx="76" cy="56" rx="64" ry="44" fill="#F5F0FA"/>
+    <rect x="38" y="24" width="68" height="62" rx="10" fill="#FFFFFF" stroke="#5D4776" stroke-width="2"/>
+    <rect x="38" y="24" width="12" height="62" rx="4" fill="#C8B6D9" stroke="#5D4776" stroke-width="2"/>
+    <line x1="60" y1="42" x2="94" y2="42" stroke="#C8B6D9" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="60" y1="54" x2="88" y2="54" stroke="#A9BBD0" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="60" y1="66" x2="78" y2="66" stroke="#C8B6D9" stroke-width="2.4" stroke-linecap="round"/>
+    <g class="svg-pen-glide">
+      <path d="M98 62L120 32L127 38L105 68L95 71L98 62Z" fill="#A9BBD0" stroke="#46607E" stroke-width="1.8" stroke-linejoin="round"/>
+    </g>
+    <path d="M24 28L26 33L31 35L26 37L24 42L22 37L17 35L22 33Z" fill="#C8B6D9" class="svg-twinkle"/>
+    <path d="M128 70L130 74L134 76L130 78L128 82L126 78L122 76L126 74Z" fill="#E7C98E" class="svg-twinkle-delay"/>
+  </svg>`,
+  circles: `<svg width="152" height="108" viewBox="0 0 152 108" fill="none" aria-hidden="true">
+    <ellipse cx="76" cy="56" rx="64" ry="44" fill="#EDF2F8"/>
+    <circle cx="76" cy="54" r="34" stroke="#A9BBD0" stroke-width="1.8" stroke-dasharray="5 4" class="svg-ring-pulse"/>
+    <circle cx="76" cy="54" r="14" fill="#FFFFFF" stroke="#46607E" stroke-width="2"/>
+    <circle cx="44" cy="40" r="8" fill="#E7C98E" class="svg-float-slow"/>
+    <circle cx="110" cy="38" r="8" fill="#C8B6D9" class="svg-float-alt"/>
+    <circle cx="46" cy="74" r="7.5" fill="#D9A7A0" class="svg-float-alt"/>
+    <circle cx="108" cy="74" r="7.5" fill="#A9B9A3" class="svg-float-slow"/>
+  </svg>`,
+  buddies: `<svg width="152" height="108" viewBox="0 0 152 108" fill="none" aria-hidden="true">
+    <ellipse cx="76" cy="56" rx="64" ry="44" fill="#FBF4E2"/>
+    <rect x="28" y="76" width="96" height="8" rx="4" fill="#D98B70" fill-opacity="0.55" stroke="#55463F" stroke-width="1.6"/>
+    <g class="svg-lantern-glow">
+      <polygon points="76,30 56,52 96,52" fill="#E7C98E" stroke="#7D5D21" stroke-width="1.8" stroke-linejoin="round"/>
+      <ellipse cx="76" cy="58" rx="28" ry="12" fill="#E7C98E" fill-opacity="0.28"/>
+    </g>
+    <rect x="74" y="52" width="4" height="24" fill="#55463F"/>
+    <rect x="38" y="64" width="24" height="12" rx="3" fill="#FFFFFF" stroke="#55463F" stroke-width="1.6" class="svg-float-slow"/>
+    <rect x="92" y="62" width="22" height="14" rx="4" fill="#EDF3EC" stroke="#536E4D" stroke-width="1.6" class="svg-float-alt"/>
+  </svg>`,
+  support: `<svg width="152" height="108" viewBox="0 0 152 108" fill="none" aria-hidden="true">
+    <ellipse cx="76" cy="56" rx="64" ry="44" fill="#EDF3EC"/>
+    <circle cx="76" cy="52" r="32" stroke="#A9B9A3" stroke-width="1.8" class="svg-ring-pulse"/>
+    <circle cx="76" cy="52" r="22" stroke="#A9BBD0" stroke-width="1.8" class="svg-ring-pulse" style="animation-delay: -1.6s;"/>
+    <g class="svg-float-slow">
+      <path d="M76 42c3.8-5.2 11.4-4.4 13 1.4 1.6 5.4-4.4 11.2-13 17.2-8.6-6-14.6-11.8-13-17.2 1.6-5.8 9.2-6.6 13-1.4Z" fill="#D98B70" stroke="#94442C" stroke-width="1.8"/>
+    </g>
+    <path d="M46 72c10 7 20 9 30 9s20-2 30-9" stroke="#536E4D" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>`,
+};
+
 const SECTION_ART = {
-  homeCalm: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="16" fill="#F7EAE4" stroke="#DFB8A9" stroke-width="1.6"/><circle cx="24" cy="24" r="8" fill="#C46243"/><path d="M24 4v4M24 40v4M4 24h4M40 24h4M9.9 9.9l2.8 2.8M35.3 35.3l2.8 2.8M38.1 9.9l-2.8 2.8M12.7 35.3l-2.8 2.8" stroke="#C46243" stroke-width="1.8" stroke-linecap="round"/></svg>`,
-  homeReset: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="18" fill="#F7EAE4" stroke="#C46243" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="24" cy="24" r="10" fill="#C46243" fill-opacity="0.85"/><path d="M16 24c2.5-3.2 5.5-3.2 8 0s5.5 3.2 8 0" stroke="#FBF8F3" stroke-width="2" stroke-linecap="round"/></svg>`,
-  anonymous: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><path d="M24 7C17 11 11 13 11 23c0 9.5 6.8 14.5 13 17 6.2-2.5 13-7.5 13-17 0-10-6-12-13-16Z" fill="#fff" stroke="#C46243" stroke-width="1.8"/><circle cx="24" cy="22" r="4.5" fill="#2C1E16"/><path d="M24 26.5v4.5" stroke="#2C1E16" stroke-width="2" stroke-linecap="round"/></svg>`,
-  reflect: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><path d="M12 12h24a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3H18l-6 5v-5a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3Z" fill="#fff" stroke="#2C1E16" stroke-width="1.8"/><path d="M24 18c1.5-2 4.6-1.7 5.2.5.6 2.1-1.7 4.4-5.2 6.8-3.5-2.4-5.8-4.7-5.2-6.8.6-2.2 3.7-2.5 5.2-.5Z" fill="#C46243"/></svg>`,
-  study: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><rect x="9" y="13" width="30" height="22" rx="6" fill="#fff" stroke="#2C1E16" stroke-width="1.8"/><path d="M16 22h16M16 27h10" stroke="#C46243" stroke-width="2" stroke-linecap="round"/><circle cx="35" cy="14" r="5" fill="#C46243"/></svg>`,
-  support: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="17" fill="#fff" stroke="#C46243" stroke-width="1.8"/><path d="M24 17c1.8-2.4 5.4-2 6.1.7.7 2.5-2 5.2-6.1 8-4.1-2.8-6.8-5.5-6.1-8 .7-2.7 4.3-3.1 6.1-.7Z" fill="#C46243"/><path d="M16 32h16" stroke="#2C1E16" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  homeCalm: MOOD_SVGS.calm,
+  homeReset: MOOD_SVGS.stressed,
+  anonymous: PAGE_SCENES.anonymous,
+  reflect: PAGE_SCENES.reflect,
+  study: PAGE_SCENES.buddies,
+  support: PAGE_SCENES.support,
 };
 
 const CIRCLE_ICONS = {
@@ -73,52 +167,52 @@ const CIRCLE_ICONS = {
 
 const LANDING_MOOD_PREVIEWS = {
   happy: {
-    orbClass: "calm",
+    orbClass: "happy",
     toneClass: "tone-sage",
     badgeText: "Positive Energy · Celebrate Gently",
-    title: "Share a Light Moment & Anchor What Helped",
-    body: "Good days deserve space too. Jot down what worked today in your private journal, pass along quiet encouragement on Campus Community, or invite a study buddy for an evening walk.",
-    hint: "Recommended inside: Campus Community + Private Small Wins",
+    title: "Share a Bright Moment",
+    body: "Capture what worked today in Private Reflection, pass encouragement on Campus Community, or invite a walk buddy.",
+    hint: "Recommended: Campus Community + Private Wins",
   },
   calm: {
     orbClass: "calm",
     toneClass: "tone-sage",
-    badgeText: "Calm Support · Keep It Steady",
+    badgeText: "Calm Support · Stay Steady",
     title: "Light Daily Encouragement",
-    body: "Keep today steady and unhurried. Browse authentic stories from your own college, explore an Interest Circle without social pressure, or check in silently for 25 minutes.",
-    hint: "Recommended inside: Interest Circles + Quiet Study Room",
+    body: "Browse stories inside your college, relax in an Interest Circle, or sit silently for 25 minutes in Study Room.",
+    hint: "Recommended: Interest Circles + Quiet Study",
   },
   lonely: {
     orbClass: "lonely",
     toneClass: "tone-rose",
     badgeText: "Soft Connection · No Loud Crowds",
-    title: "Quiet Belonging Without Forced Small Talk",
-    body: "You can feel lonely even surrounded by people on campus. Speak gently under a rotating alias like Calm River #62, or pair up in a silent Study Group or campus walk.",
-    hint: "Recommended inside: Zero-ID Anonymous Space + Find a Buddy",
+    title: "Quiet Belonging Without Small Talk",
+    body: "Speak gently under a temporary alias like Calm River #62 or pair up in a quiet Study Group.",
+    hint: "Recommended: Anonymous Space + Find a Buddy",
   },
   stressed: {
-    orbClass: "nervous",
+    orbClass: "stressed",
     toneClass: "tone-terra",
     badgeText: "Gentle Decompression · One Step First",
     title: "Quick Study-Break & Pressure Reset",
-    body: "Take two slow 4s inhales and 6s exhales. Step out of comparison, unpack one assignment worry in Private Reflection, or find low-pressure doubt support in Study Groups.",
-    hint: "Recommended inside: Breathing Reset + Private Reflection",
+    body: "Slow down with our breathing circle, sort worries privately, or join a low-pressure Study Group.",
+    hint: "Recommended: Breathing Circle + Private Reflection",
   },
   overwhelmed: {
     orbClass: "overwhelmed",
     toneClass: "tone-rose",
     badgeText: "Immediate Grounding · Zero Rush",
     title: "5-4-3-2-1 Sensory Grounding Reset",
-    body: "When everything hits at once, pause the race. Tap through our 5-4-3-2-1 visual anchor at your own pace, unburden anonymously, or reach a 24x7 helpline if it feels heavy.",
-    hint: "Recommended inside: 5-4-3-2-1 Reset + Support & Helplines",
+    body: "Pause the rush with interactive grounding steps, unburden anonymously, or reach a 24x7 helpline anytime.",
+    hint: "Recommended: 5-4-3-2-1 Reset + Support",
   },
   unsure: {
-    orbClass: "nervous",
-    toneClass: "tone-linen",
+    orbClass: "unsure",
+    toneClass: "tone-lavender",
     badgeText: "No Labels Needed · Move Slowly",
-    title: "Not Sure What You Feel? That’s Welcome Here",
-    body: "You never have to name every emotion before entering. Read quietly in Preview mode, browse campus threads without posting, or type messy thoughts out with our private companion.",
-    hint: "Recommended inside: Read-Only Preview + Private Reflection",
+    title: "Not Sure What You Feel? That’s Okay",
+    body: "Browse quietly in Preview mode or unpack mixed thoughts with our non-diagnostic companion.",
+    hint: "Recommended: Read-Only Preview + Reflection",
   },
 };
 
@@ -131,7 +225,7 @@ function applyLandingMood(moodKey) {
   });
   const orb = $("landing-aura-orb");
   if (orb) {
-    orb.className = `mood-aura-orb ${preview.orbClass}`;
+    orb.className = `sanctuary-orb-demo ${preview.orbClass}`;
   }
   const box = $("landing-mood-preview-box");
   if (box) {
@@ -527,6 +621,8 @@ function switchView(view, { pushHistory = true } = {}) {
     history.pushState({ view }, "", `#${view}`);
   }
   state.activeView = view;
+  const shell = $("app-shell");
+  if (shell) shell.dataset.activeView = view;
   document.querySelectorAll(".nav-item").forEach((b) => {
     b.classList.toggle("active", b.dataset.view === view);
   });
@@ -606,82 +702,109 @@ function renderHome() {
     buddies: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>`,
     support: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
   };
+  const tabCardTones = {
+    anonymous: "card-rose",
+    reflect: "card-lavender",
+    campus: "card-sage",
+    circles: "card-blue",
+    buddies: "card-honey",
+    support: "card-sage",
+  };
   const recCards = (recommendations.cards || [])
     .map(
       (c) => `
-      <div class="card">
+      <div class="${tabCardTones[c.target_tab] || "card"} card-hover">
         <div class="card-ico-head">
           <span class="card-ico-pill" aria-hidden="true">${recIcons[c.target_tab] || recIcons.reflect}</span>
-          <h3 style="font-size:1.05rem; margin:0;">${esc(c.title)}</h3>
+          <h3 style="font-size:1.03rem; margin:0;">${esc(c.title)}</h3>
         </div>
-        <p class="muted">${esc(c.desc)}</p>
+        <p class="muted" style="font-size:0.89rem;">${esc(c.desc)}</p>
         <button class="btn btn-soft btn-sm" data-goto="${esc(c.target_tab)}" type="button">${esc(c.cta)}</button>
       </div>`
     )
     .join("");
 
-  const heroArt = ex && ex.mode !== "light" ? SECTION_ART.homeReset : SECTION_ART.homeCalm;
   const moodKey = String(latest_mood || "calm").toLowerCase();
+  const moodFaceSvg = MOOD_SVGS[moodKey] || MOOD_SVGS.calm;
   const moodTone = moodKey === "happy" || moodKey === "calm"
     ? { heroCls: "tone-sage", badgeCls: "badge-sage" }
     : moodKey === "lonely" || moodKey === "sad"
     ? { heroCls: "tone-rose", badgeCls: "badge-rose" }
-    : { heroCls: "", badgeCls: "badge-terra" };
+    : moodKey === "unsure" || moodKey === "okay"
+    ? { heroCls: "tone-lavender", badgeCls: "badge-lavender" }
+    : { heroCls: "tone-terra", badgeCls: "badge-terra" };
+
   $("view-home").innerHTML = `
-    <div class="hero-banner ${moodTone.heroCls}">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap;">
-        <div style="display:flex; align-items:flex-start; gap:16px; flex:1; min-width:240px;">
-          <div class="banner-art-box" aria-hidden="true">${heroArt}</div>
-          <div>
-            <span class="badge ${moodTone.badgeCls}">Current Mood: ${esc(recommendations.label || latest_mood)}</span>
-            <h2 style="margin-top:8px;">Welcome back, ${esc(user.display_name)}.</h2>
-            <p class="muted" style="margin-bottom:4px;"><strong>${esc(recommendations.headline)}</strong></p>
-            <p class="muted" style="margin-bottom:0;">${esc(recommendations.summary)}</p>
-          </div>
+    <div class="page-hero-scene ${moodTone.heroCls}">
+      <div class="scene-row" style="align-items:flex-start;">
+        <div class="scene-copy">
+          <span class="badge ${moodTone.badgeCls}">Current Mood: ${esc(recommendations.label || latest_mood)}</span>
+          <h2 style="margin-top:8px;">Welcome back, ${esc(user.display_name)}.</h2>
+          <p class="muted" style="margin-bottom:3px;"><strong>${esc(recommendations.headline)}</strong></p>
+          <p class="muted" style="margin-bottom:0;">${esc(recommendations.summary)}</p>
         </div>
-        <button id="home-change-mood" class="btn btn-outline btn-sm" type="button">Change Today's Mood</button>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="scene-svg-stage" style="width:82px; height:82px;" aria-hidden="true">${moodFaceSvg}</div>
+          <button id="home-change-mood" class="btn btn-outline btn-sm" type="button">Change Mood</button>
+        </div>
       </div>
       ${exerciseHtml}
     </div>
 
-    <h3 style="margin-bottom:12px;">Suggested for You Right Now <span class="badge">Supportive, not diagnostic</span></h3>
-    <div class="grid-3" style="margin-bottom:24px;">${recCards}</div>
+    <h3 style="margin-bottom:12px;">Suggested for You Right Now <span class="badge badge-lavender">Supportive, not diagnostic</span></h3>
+    <div class="grid-3" style="margin-bottom:22px;">${recCards}</div>
 
     <div class="grid-2">
-      <div class="card-terra">
-        <span class="eyebrow">Safe Space for Introverts</span>
-        <h3>Anonymous Space</h3>
-        <p class="muted">Share thoughts about loneliness, family pressure, or college overwhelm using a rotating alias—no real name or profile shown to peers.</p>
+      <div class="card-rose card-hover">
+        <div class="card-ico-head">
+          <span class="card-ico-pill" aria-hidden="true">${recIcons.anonymous}</span>
+          <div>
+            <span class="eyebrow eyebrow-rose" style="margin-bottom:2px;">Safe Space</span>
+            <h3 style="margin:0;">Anonymous Space</h3>
+          </div>
+        </div>
+        <p class="muted">Share stress or loneliness under a rotating alias—no profile links shown.</p>
         <button class="btn btn-primary btn-sm" data-goto="anonymous" type="button">Enter Anonymous Space</button>
       </div>
 
-      <div class="card">
-        <span class="eyebrow">Private Journal</span>
-        <h3>Private Reflection &amp; AI Space</h3>
-        <p class="muted">You have ${reflections.length} private reflection ${reflections.length === 1 ? "entry" : "entries"} saved to your account. Private by default.</p>
-        <button class="btn btn-soft btn-sm" data-goto="reflect" type="button">Open Private Reflection</button>
+      <div class="card-lavender card-hover">
+        <div class="card-ico-head">
+          <span class="card-ico-pill" aria-hidden="true">${recIcons.reflect}</span>
+          <div>
+            <span class="eyebrow eyebrow-lavender" style="margin-bottom:2px;">Private Journal</span>
+            <h3 style="margin:0;">Private Reflection</h3>
+          </div>
+        </div>
+        <p class="muted">${reflections.length} private ${reflections.length === 1 ? "entry" : "entries"} saved to your account—visible only to you.</p>
+        <button class="btn btn-lavender btn-sm" data-goto="reflect" type="button">Open Private Reflection</button>
       </div>
 
-      <div class="card">
-        <h3>Latest in Campus Community</h3>
+      <div class="card-sage card-hover">
+        <div class="card-ico-head">
+          <span class="card-ico-pill" aria-hidden="true">${recIcons.campus}</span>
+          <h3 style="margin:0;">Latest in Campus Community</h3>
+        </div>
         ${
           campus_posts.slice(0, 2).map((p) => `
-            <div style="padding:8px 0; border-bottom:1px solid var(--linen);">
-              <div style="font-weight:600; font-size:0.93rem;">${esc(p.title)}</div>
-              <div class="muted" style="font-size:0.8rem;">${esc(p.circle)} &bull; by ${esc(p.author_display)}</div>
+            <div style="padding:7px 0; border-bottom:1px solid var(--sage-border);">
+              <div style="font-weight:600; font-size:0.91rem;">${esc(p.title)}</div>
+              <div class="muted" style="font-size:0.79rem;">${esc(p.circle)} &bull; by ${esc(p.author_display)}</div>
             </div>`).join("") || `<p class="muted">No campus posts yet.</p>`
         }
-        <button class="btn btn-outline btn-sm" style="margin-top:12px;" data-goto="campus" type="button">View Campus Community</button>
+        <button class="btn btn-sage btn-sm" style="margin-top:12px;" data-goto="campus" type="button">View Campus Community</button>
       </div>
 
-      <div class="card">
-        <h3>Your Interest Circles &amp; Activities</h3>
-        <p class="muted">Joined circles: ${joinedCircles.map((c) => esc(c.name)).join(", ") || "None yet"}.</p>
-        <p class="muted">Upcoming activity: <strong>${esc(challenges[0]?.title || "Campus Golden Hour Photo Walk")}</strong> (${esc(challenges[0]?.when_text || "This week")})</p>
+      <div class="card-honey card-hover">
+        <div class="card-ico-head">
+          <span class="card-ico-pill" aria-hidden="true">${recIcons.buddies}</span>
+          <h3 style="margin:0;">Interest Circles &amp; Activities</h3>
+        </div>
+        <p class="muted" style="margin-bottom:6px;">Joined: ${joinedCircles.map((c) => esc(c.name)).join(", ") || "None yet"}.</p>
+        <p class="muted">Next activity: <strong>${esc(challenges[0]?.title || "Campus Photo Walk")}</strong> (${esc(challenges[0]?.when_text || "This week")})</p>
         <div class="action-group">
-          <button class="btn btn-outline btn-sm" data-goto="circles" type="button">Interest Circles</button>
-          <button class="btn btn-outline btn-sm" data-goto="buddies" type="button">Buddies &amp; Activities</button>
-          <button class="btn btn-terra-outline btn-sm" data-goto="support" type="button">Support Resources</button>
+          <button class="btn btn-honey btn-sm" data-goto="circles" type="button">Interest Circles</button>
+          <button class="btn btn-outline btn-sm" data-goto="buddies" type="button">Find a Buddy</button>
+          <button class="btn btn-terra-outline btn-sm" data-goto="support" type="button">Support</button>
         </div>
       </div>
     </div>
@@ -843,6 +966,17 @@ function renderCampus() {
     : `<div class="card"><p class="muted">No posts in this category yet. Start a welcoming conversation!</p></div>`;
 
   $("view-campus").innerHTML = `
+    <div class="page-hero-scene tone-sage">
+      <div class="scene-row">
+        <div class="scene-copy">
+          <span class="eyebrow eyebrow-sage">Sage &amp; Peer Space &bull; Scoped to Your College</span>
+          <h2 style="margin-bottom:4px;">Campus Community</h2>
+          <p class="muted" style="margin-bottom:0;">Share honest student stories, study tips, and encouraging support (&ldquo;Me too&rdquo;, &ldquo;Rooting for you&rdquo;) inside your campus.</p>
+        </div>
+        <div class="scene-svg-stage" aria-hidden="true">${PAGE_SCENES.campus}</div>
+      </div>
+    </div>
+
     <div class="split-main">
       <div>
         <div class="chip-row">${chips}</div>
@@ -850,9 +984,9 @@ function renderCampus() {
       </div>
 
       <div class="stack">
-        <div class="card">
+        <div class="card-sage">
           <h3>Share with Campus Community</h3>
-          <p class="muted">Posting as <strong>${esc(user.use_nickname ? user.display_name : `${user.display_name} (Campus)`)}</strong>. Supportive reactions only—no popularity contests.</p>
+          <p class="muted">Posting as <strong>${esc(user.use_nickname ? user.display_name : `${user.display_name} (Campus)`)}</strong>. Supportive reactions only.</p>
           <form id="campus-post-form" class="stack">
             <div class="field">
               <label for="cp-cat">Category</label>
@@ -870,14 +1004,14 @@ function renderCampus() {
           </form>
         </div>
 
-        <div class="card-linen">
+        <div class="card-blue">
           <h4>Students with Similar Interests</h4>
           ${
             peer_matches.length
               ? peer_matches
                   .map(
                     (pm) => `
-                  <div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:0.86rem;">
+                  <div style="padding:8px 0; border-bottom:1px solid var(--blue-border); font-size:0.86rem;">
                     <strong>${esc(pm.display_name)}</strong>
                     <div class="muted" style="font-size:0.8rem;">${esc(pm.interests)}</div>
                   </div>`
@@ -1097,23 +1231,19 @@ function renderAnonymous() {
     .join("");
 
   $("view-anonymous").innerHTML = `
-    <div class="anon-banner banner-with-art">
-      <div style="flex:1; min-width:240px;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
-          <div>
-            <span class="eyebrow">Technically Separated Identity • Quiet Corner</span>
-            <h2>Anonymous Space</h2>
+    <div class="page-hero-scene tone-rose">
+      <div class="scene-row">
+        <div class="scene-copy">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+            <span class="eyebrow eyebrow-rose" style="margin-bottom:0;">Zero-ID Alias Separation &bull; Quiet Corner</span>
+            <button id="ask-no-judge-btn" class="btn btn-soft btn-sm" type="button">Ask Without Judgement</button>
           </div>
-          <button id="ask-no-judge-btn" class="btn btn-soft btn-sm" type="button">Ask Without Judgement</button>
+          <h2 style="margin-bottom:6px;">Anonymous Space</h2>
+          <p class="muted" style="margin-bottom:4px;">Every post uses a rotating alias (like <em>Quiet Cloud #34</em>)—no user IDs or profile links are stored on anonymous messages.</p>
+          <p class="tiny-note" style="margin-top:0;"><strong>Safety Notice:</strong> Anti-bullying moderation, community reports, and crisis helpline nudges still apply.</p>
         </div>
-        <p class="muted" style="margin-bottom:6px;">
-          Built for introverted, shy, or overwhelmed students inside your campus. Other students never see your name, email, or profile—every post receives a temporary rotating alias (e.g., <em>Quiet Cloud #34</em>), and the anonymous database tables store zero user IDs.
-        </p>
-        <p class="tiny-note" style="margin-top:0;">
-          <strong>Honest Safety Notice:</strong> We do not promise absolute anonymity. Automated anti-bullying filters, community reporting, and severe-distress helpline alerts apply to protect student safety.
-        </p>
+        <div class="scene-svg-stage" aria-hidden="true">${PAGE_SCENES.anonymous}</div>
       </div>
-      <div class="banner-art-box" aria-hidden="true">${SECTION_ART.anonymous}</div>
     </div>
 
     <div class="split-main">
@@ -1125,9 +1255,9 @@ function renderAnonymous() {
         <div id="anon-feed-list" class="feed-list">${buildAnonCardsHtml()}</div>
       </div>
 
-      <div class="card">
+      <div class="card-rose">
         <h3>Start an Anonymous Conversation</h3>
-        <p class="muted">You will appear as a fresh temporary alias. Leave or block any thread whenever you want.</p>
+        <p class="muted">Appear under a fresh temporary alias. Leave or block any thread anytime.</p>
         <div class="starter-row" aria-label="Conversation starters">
           ${ANON_STARTERS.map((s) => `<button type="button" class="starter-chip" data-anon-starter="${esc(s.fill)}">${esc(s.label)}</button>`).join("")}
         </div>
@@ -1422,18 +1552,22 @@ function renderReflect() {
     : `<p class="muted">No mood check-ins saved yet.</p>`;
 
   $("view-reflect").innerHTML = `
+    <div class="page-hero-scene tone-lavender">
+      <div class="scene-row">
+        <div class="scene-copy">
+          <span class="eyebrow eyebrow-lavender">Private by Default &bull; ${esc(aiLabel)}</span>
+          <h2 style="margin-bottom:4px;">Private Reflection Space</h2>
+          <p class="muted" style="margin-bottom:4px;">Your thoughts stay strictly private to your account—reflective support only, never medical diagnosis.</p>
+          ${isGemini ? "" : `<p class="tiny-note" style="margin-top:0;">Local demo companion active (live Gemini API key not set on this server).</p>`}
+        </div>
+        <div class="scene-svg-stage" aria-hidden="true">${PAGE_SCENES.reflect}</div>
+      </div>
+    </div>
+
     <div class="split-main">
       <div class="stack">
-        <div class="card">
-          <div class="banner-with-art" style="align-items:flex-start; margin-bottom:10px;">
-            <div style="flex:1;">
-              <span class="eyebrow">Private by Default • ${esc(aiLabel)}</span>
-              <h3>Write a Private Reflection</h3>
-              <p class="muted" style="margin-bottom:0;">Only your signed-in account can read these entries. Our companion responds to what you share—it never diagnoses or replaces professional support.</p>
-              ${isGemini ? "" : `<p class="tiny-note" style="margin-top:6px;">Local demo companion active (live Gemini API key is not configured on this server). Responses adapt contextually and stay private to your account.</p>`}
-            </div>
-            <div class="banner-art-box" aria-hidden="true">${SECTION_ART.reflect}</div>
-          </div>
+        <div class="card-lavender">
+          <h3 style="margin-bottom:8px;">Write a Private Reflection</h3>
           <div class="chip-row">
             ${prompts.map((pr) => `<button class="chip" data-prompt="${esc(pr)}" type="button">${esc(pr)}</button>`).join("")}
           </div>
@@ -1447,9 +1581,9 @@ function renderReflect() {
         <div class="feed-list">${entriesHtml}</div>
       </div>
 
-      <div class="card">
+      <div class="card-blue">
         <h3>Personal Mood History</h3>
-        <p class="muted">Private to you—never ranked, compared, or shared publicly.</p>
+        <p class="muted">Visible only to you—never compared or ranked.</p>
         <div class="stack">${moodTimeline}</div>
       </div>
     </div>
@@ -1519,22 +1653,22 @@ function renderCircles() {
   const circleCards = circles
     .map(
       (c) => `
-    <div class="card ${c.joined ? "card-linen" : ""}">
+    <div class="card circle-card-item ${CIRCLE_TONES[c.name] || "tone-blue"} ${c.joined ? "is-joined" : ""}">
       <div class="circle-head-row">
         <span class="circle-icon-badge" aria-hidden="true">${CIRCLE_ICONS[c.name] || CIRCLE_ICONS["Study Groups"]}</span>
         <div style="flex:1; min-width:0;">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-            <h4 style="font-size:1.02rem; margin-bottom:2px;">${esc(c.name)}</h4>
-            <span class="badge">${c.members_count} peers</span>
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+            <h4 style="font-size:0.98rem; margin-bottom:2px;">${esc(c.name)}</h4>
+            <span class="badge">${c.members_count}</span>
           </div>
         </div>
       </div>
-      <p class="muted" style="font-size:0.86rem;">${esc(c.desc)}</p>
+      <p class="muted" style="font-size:0.84rem; margin-bottom:12px;">${esc(c.desc)}</p>
       <div class="action-group">
         <button class="btn ${c.joined ? "btn-outline" : "btn-primary"} btn-sm" data-join-circle="${esc(c.name)}" type="button">
-          ${c.joined ? "Leave Circle" : "Join Circle"}
+          ${c.joined ? "Joined ✓" : "Join Circle"}
         </button>
-        <button class="btn btn-ghost btn-sm" data-filter-circle="${esc(c.name)}" type="button">View Posts</button>
+        <button class="btn btn-ghost btn-sm" data-filter-circle="${esc(c.name)}" type="button">Posts</button>
       </div>
     </div>`
     )
@@ -1592,7 +1726,18 @@ function renderCircles() {
     : `<div class="card"><p class="muted">No discussions in this circle yet. Start one below!</p></div>`;
 
   $("view-circles").innerHTML = `
-    <div class="grid-3" style="margin-bottom:24px;">${circleCards}</div>
+    <div class="page-hero-scene tone-blue">
+      <div class="scene-row">
+        <div class="scene-copy">
+          <span class="eyebrow eyebrow-blue">8 Distinct Communities &bull; Everyday Belonging</span>
+          <h2 style="margin-bottom:4px;">Interest Circles</h2>
+          <p class="muted" style="margin-bottom:0;">Join hobby and study circles at your own pace—share small tips, music, art, or coding questions without social pressure.</p>
+        </div>
+        <div class="scene-svg-stage" aria-hidden="true">${PAGE_SCENES.circles}</div>
+      </div>
+    </div>
+
+    <div class="grid-4" style="margin-bottom:24px;">${circleCards}</div>
     <div class="split-main">
       <div>
         <div class="chip-row">
@@ -1602,7 +1747,7 @@ function renderCircles() {
         <div class="feed-list">${postsHtml}</div>
       </div>
 
-      <div class="card">
+      <div class="card-blue">
         <h3>Start a Circle Discussion</h3>
         <form id="circle-post-form" class="stack">
           <div class="field">
@@ -1751,19 +1896,19 @@ function renderBuddies() {
   const buddyCards = filtered
     .map(
       (b) => `
-    <div class="card">
+    <div class="card card-hover" style="border-top: 3px solid var(--honey);">
       <div class="post-meta">
-        <span class="badge badge-terra">${esc(b.activity)}</span>
+        <span class="badge badge-honey">${esc(b.activity)}</span>
         <span>${esc(b.availability)}</span>
       </div>
-      <div style="font-weight:700; font-size:1.02rem; margin-bottom:4px;">${b.is_mine ? '<span class="badge badge-you">You</span> ' : ""}${esc(b.alias)} ${b.is_mine ? '<span class="badge">Your Listing</span>' : ""}</div>
-      <p class="muted" style="font-size:0.9rem;">${esc(b.bio)}</p>
+      <div style="font-weight:700; font-size:1rem; margin-bottom:4px;">${b.is_mine ? '<span class="badge badge-you">You</span> ' : ""}${esc(b.alias)} ${b.is_mine ? '<span class="badge">Your Listing</span>' : ""}</div>
+      <p class="muted" style="font-size:0.88rem;">${esc(b.bio)}</p>
       ${
         b.is_mine
           ? `<span class="tiny-note">Manage incoming requests in the right panel.</span>`
           : b.my_request_status
-          ? `<button class="btn btn-outline btn-sm" style="background:var(--brown); color:var(--ivory); border-color:var(--brown);" data-withdraw-buddy="${b.id}" data-bact="${esc(b.activity)}" type="button">Request: ${esc(b.my_request_status)} &bull; Withdraw &#9662;</button>`
-          : `<button class="btn btn-soft btn-sm" data-req-buddy="${b.id}" type="button">Send In-App Buddy Request</button>`
+          ? `<button class="btn btn-outline btn-sm" style="background:var(--cocoa-deep); color:var(--ivory); border-color:var(--cocoa-deep);" data-withdraw-buddy="${b.id}" data-bact="${esc(b.activity)}" type="button">Request: ${esc(b.my_request_status)} &bull; Withdraw &#9662;</button>`
+          : `<button class="btn btn-honey btn-sm" data-req-buddy="${b.id}" type="button">Send In-App Buddy Request</button>`
       }
     </div>`
     )
@@ -1828,12 +1973,15 @@ function renderBuddies() {
     : `<p class="muted" style="margin:0;">Quiet desks open—sit down whenever you want low-pressure company.</p>`;
 
   $("view-buddies").innerHTML = `
-    <div class="hero-banner banner-with-art">
-      <div style="flex:1;">
-        <h3>Low-Pressure Campus Connections</h3>
-        <p class="muted" style="margin-bottom:0;">Find a quiet study partner or sit in the silent campus study room. No cameras, no mics, and personal phone numbers are never publicly displayed.</p>
+    <div class="page-hero-scene tone-honey">
+      <div class="scene-row">
+        <div class="scene-copy">
+          <span class="eyebrow eyebrow-honey">Friendly Campus Company &bull; Zero Camera / Zero Mic</span>
+          <h2 style="margin-bottom:4px;">Find a Buddy &amp; Quiet Study Room</h2>
+          <p class="muted" style="margin-bottom:0;">Find a quiet study partner or sit in the silent study room. Personal phone numbers are never publicly shown.</p>
+        </div>
+        <div class="scene-svg-stage" aria-hidden="true">${PAGE_SCENES.buddies}</div>
       </div>
-      <div class="banner-art-box" aria-hidden="true">${SECTION_ART.study}</div>
     </div>
 
     <div class="study-room-card">
@@ -2087,13 +2235,13 @@ function renderSupport() {
   const helplineCards = helplines
     .map(
       (h) => `
-    <div class="card ${h.verified ? "card-terra" : "card-linen"}">
+    <div class="${h.verified ? "card-sage" : "card-blue"} card-hover">
       <div class="post-meta">
-        <span class="badge ${h.verified ? "badge-dark" : ""}">${esc(h.kind)}</span>
+        <span class="badge ${h.verified ? "badge-dark" : "badge-blue"}">${esc(h.kind)}</span>
         <span class="badge">${h.verified ? "Verified Public Resource" : "Placeholder — Needs Institution Details"}</span>
       </div>
       <h4 style="margin-bottom:4px;">${esc(h.name)}</h4>
-      <div style="font-size:1.05rem; font-weight:700; color:var(--brown); margin-bottom:4px;">${esc(h.contact)}</div>
+      <div style="font-size:1.05rem; font-weight:700; color:var(--cocoa-deep); margin-bottom:4px;">${esc(h.contact)}</div>
       <p class="muted" style="font-size:0.86rem; margin-bottom:0;">${esc(h.note)}</p>
     </div>`
     )
@@ -2102,8 +2250,8 @@ function renderSupport() {
   const counsellorCards = counsellors
     .map(
       (c) => `
-    <div class="card">
-      <span class="badge">Demo Placeholder — Not Real Staff</span>
+    <div class="card card-hover">
+      <span class="badge badge-honey">Demo Placeholder — Not Real Staff</span>
       <h4 style="margin-top:8px;">${esc(c.name)}</h4>
       <p class="muted" style="font-size:0.86rem; margin-bottom:6px;">${esc(c.role)}</p>
       <p class="muted" style="font-size:0.86rem;"><strong>Focus:</strong> ${esc(c.focus)}</p>
@@ -2117,16 +2265,17 @@ function renderSupport() {
     .join("");
 
   $("view-support").innerHTML = `
-    <div class="hero-banner banner-with-art">
-      <div style="flex:1;">
-        <span class="eyebrow">Urgent Support vs. General Community</span>
-        <h2>Professional Care &amp; Verified Helplines</h2>
-        <p class="muted" style="margin-bottom:0;">
-          MindSpace's community circles and AI reflection companion are <strong>not a substitute for professional mental-health care</strong>.
-          If you feel unsafe or in crisis, please contact a verified human helpline below immediately.
-        </p>
+    <div class="page-hero-scene tone-blue">
+      <div class="scene-row">
+        <div class="scene-copy">
+          <span class="eyebrow eyebrow-sage">Urgent Support vs. General Community</span>
+          <h2 style="margin-bottom:4px;">Professional Care &amp; Verified Helplines</h2>
+          <p class="muted" style="margin-bottom:0;">
+            MindSpace is <strong>not a substitute for professional mental-health care</strong>. If you feel unsafe or in crisis, contact a verified 24x7 human helpline below.
+          </p>
+        </div>
+        <div class="scene-svg-stage" aria-hidden="true">${PAGE_SCENES.support}</div>
       </div>
-      <div class="banner-art-box" aria-hidden="true">${SECTION_ART.support}</div>
     </div>
 
     <h3 style="margin-bottom:12px;">Urgent Support &amp; Verified Helplines (India)</h3>
@@ -2202,13 +2351,13 @@ function renderInsights() {
     : `<p class="muted">No anonymous topic trends recorded yet for this campus.</p>`;
 
   $("view-insights").innerHTML = `
-    <div class="hero-banner">
+    <div class="page-hero-scene tone-blue">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
         <div>
-          <span class="eyebrow">Institutional Privacy Lock • K-Anonymity &ge; ${ins.k_threshold || 3}</span>
+          <span class="eyebrow eyebrow-blue">Institutional Privacy Lock &bull; K-Anonymity &ge; ${ins.k_threshold || 3}</span>
           <h2>${esc(user.campus_name || "Your Campus")} — Collective Pulse</h2>
           <p class="muted" style="margin-bottom:0;">
-            Designed for Campus Wellness Teams &amp; Student Coordinators to spot collective campus needs (like mid-sem stress) without ever seeing individual check-ins, private reflections, or anonymous aliases.
+            Aggregate campus wellness signals with individual student check-ins and reflections kept strictly hidden.
           </p>
         </div>
         <span class="badge badge-dark">${esc(user.role_label || "Student")}</span>
@@ -2216,18 +2365,18 @@ function renderInsights() {
     </div>
 
     <div class="grid-3" style="margin-bottom:20px;">
-      <div class="card">
+      <div class="card-blue card-hover">
         <span class="tiny-note" style="margin-top:0;">Supportive Peer Signals</span>
         <div style="font-family:Georgia,serif; font-size:1.9rem; font-weight:700; margin:4px 0;">${ins.supportive_interactions || 0}</div>
-        <p class="muted" style="font-size:0.86rem; margin:0;">"Me too", "Rooting for you", and buddy connections on this campus.</p>
+        <p class="muted" style="font-size:0.86rem; margin:0;">Encouraging reactions &amp; buddy connections on campus.</p>
       </div>
-      <div class="card">
+      <div class="card-lavender card-hover">
         <span class="tiny-note" style="margin-top:0;">Support Pathways Used</span>
         <div style="font-family:Georgia,serif; font-size:1.9rem; font-weight:700; margin:4px 0;">${ins.support_pathways_accessed || 0}</div>
-        <p class="muted" style="font-size:0.86rem; margin:0;">Aggregate demo counsellor / support requests submitted.</p>
+        <p class="muted" style="font-size:0.86rem; margin:0;">Aggregate demo counsellor / support requests.</p>
       </div>
-      <div class="card-terra">
-        <span class="badge badge-terra">Suggested Campus Action</span>
+      <div class="card-honey card-hover">
+        <span class="badge badge-honey">Suggested Campus Action</span>
         <p style="font-size:0.92rem; font-weight:600; margin:10px 0 0;">${esc(ins.suggested_action || "Encourage low-pressure peer study breaks.")}</p>
       </div>
     </div>
@@ -2313,16 +2462,16 @@ function renderSettings() {
       </div>
 
       <div class="stack">
-        <div class="card-linen">
+        <div class="card-sage">
           <h4>What Data Is Collected &amp; Why</h4>
           <p class="muted" style="font-size:0.86rem;">
-            <strong>Account &amp; Preferences:</strong> Stored so you can sign in and personalize your homepage.<br/>
-            <strong>Mood &amp; Reflections:</strong> Private to your user ID; never displayed on public profiles.<br/>
-            <strong>Anonymous Space:</strong> Stored in separate tables without user IDs or profile links (moderation filters apply).
+            <strong>Account &amp; Preferences:</strong> Stored for sign-in &amp; homepage personalization.<br/>
+            <strong>Mood &amp; Reflections:</strong> Private to your user ID; never displayed publicly.<br/>
+            <strong>Anonymous Space:</strong> Stored in separate tables without user IDs (safety moderation applies).
           </p>
         </div>
 
-        <div class="card">
+        <div class="card-blue">
           <h4>Blocked Display Names</h4>
           ${
             blocked_authors.length
@@ -2336,7 +2485,7 @@ function renderSettings() {
           }
         </div>
 
-        <div class="card">
+        <div class="card-rose">
           <h4>Your Data Controls</h4>
           <div class="stack">
             <button id="export-data-btn" class="btn btn-outline" type="button">Download My Personal Data (JSON)</button>
@@ -3040,7 +3189,37 @@ function bindEvents() {
   };
 }
 
+function initLandingReveal() {
+  const sections = document.querySelectorAll(".reveal-section");
+  if (!sections.length) return;
+  if (!("IntersectionObserver" in window) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    sections.forEach((s) => s.classList.add("is-visible"));
+    return;
+  }
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          io.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.08 }
+  );
+  sections.forEach((s) => {
+    const rect = s.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.95) {
+      s.classList.add("is-visible");
+    } else {
+      s.classList.add("reveal-pending");
+      io.observe(s);
+    }
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   bindEvents();
+  initLandingReveal();
   loadApp().catch((err) => showToast(err.message));
 });
