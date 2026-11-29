@@ -753,8 +753,9 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
                 found_cues.append(label)
 
         top_mood = max(mood_counts.items(), key=lambda x: x[1])[0] if mood_counts else None
+        cnt = len(checkins)
         summary = (
-            f"You paused to check in {len(checkins)} time(s) recently. "
+            f"You paused to check in {cnt} {'time' if cnt == 1 else 'times'} recently. "
             + (f"Your most frequent reflection state was '{top_mood}'. " if top_mood else "")
             + (
                 f"Activities appearing in your own notes: {', '.join(found_cues[:3])}."

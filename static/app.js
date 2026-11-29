@@ -48,6 +48,76 @@ const BUDDY_ACTIVITIES = [
   "Hobby activities",
 ];
 
+const SECTION_ART = {
+  homeCalm: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="16" fill="#F7EAE4" stroke="#DFB8A9" stroke-width="1.6"/><circle cx="24" cy="24" r="8" fill="#C46243"/><path d="M24 4v4M24 40v4M4 24h4M40 24h4M9.9 9.9l2.8 2.8M35.3 35.3l2.8 2.8M38.1 9.9l-2.8 2.8M12.7 35.3l-2.8 2.8" stroke="#C46243" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  homeReset: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="18" fill="#F7EAE4" stroke="#C46243" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="24" cy="24" r="10" fill="#C46243" fill-opacity="0.85"/><path d="M16 24c2.5-3.2 5.5-3.2 8 0s5.5 3.2 8 0" stroke="#FBF8F3" stroke-width="2" stroke-linecap="round"/></svg>`,
+  anonymous: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><path d="M24 7C17 11 11 13 11 23c0 9.5 6.8 14.5 13 17 6.2-2.5 13-7.5 13-17 0-10-6-12-13-16Z" fill="#fff" stroke="#C46243" stroke-width="1.8"/><circle cx="24" cy="22" r="4.5" fill="#2C1E16"/><path d="M24 26.5v4.5" stroke="#2C1E16" stroke-width="2" stroke-linecap="round"/></svg>`,
+  reflect: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><path d="M12 12h24a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3H18l-6 5v-5a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3Z" fill="#fff" stroke="#2C1E16" stroke-width="1.8"/><path d="M24 18c1.5-2 4.6-1.7 5.2.5.6 2.1-1.7 4.4-5.2 6.8-3.5-2.4-5.8-4.7-5.2-6.8.6-2.2 3.7-2.5 5.2-.5Z" fill="#C46243"/></svg>`,
+  study: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><rect x="9" y="13" width="30" height="22" rx="6" fill="#fff" stroke="#2C1E16" stroke-width="1.8"/><path d="M16 22h16M16 27h10" stroke="#C46243" stroke-width="2" stroke-linecap="round"/><circle cx="35" cy="14" r="5" fill="#C46243"/></svg>`,
+  support: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="17" fill="#fff" stroke="#C46243" stroke-width="1.8"/><path d="M24 17c1.8-2.4 5.4-2 6.1.7.7 2.5-2 5.2-6.1 8-4.1-2.8-6.8-5.5-6.1-8 .7-2.7 4.3-3.1 6.1-.7Z" fill="#C46243"/><path d="M16 32h16" stroke="#2C1E16" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+};
+
+const CIRCLE_ICONS = {
+  "Coding and Technology": `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,
+  Gaming: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="16.5" cy="11.5" r="1"/><circle cx="18.5" cy="13.5" r="1"/></svg>`,
+  Music: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  "Art and Creativity": `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>`,
+  Reading: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+  Fitness: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
+  "Startups and Entrepreneurship": `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>`,
+  "Study Groups": `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`,
+};
+
+const LANDING_MOOD_PREVIEWS = {
+  nervous: {
+    orbClass: "nervous",
+    title: "Quick Pre-Presentation Grounding",
+    body: "Take two slow 4s inhales & 6s exhales. You don’t have to fix everything at once—step into our Quiet Breathing Circle or talk out pre-presentation jitters privately.",
+    hint: "Next step: Quiet Breathing Circle + Private Reflection",
+  },
+  overwhelmed: {
+    orbClass: "overwhelmed",
+    title: "5-4-3-2-1 Grounding Reset",
+    body: "Pause the mental rush. Tap through 5 visual anchor steps at your own pace, sit silently in the 25-minute Study Room (no mic/cam), or unburden anonymously.",
+    hint: "Next step: Interactive 5-4-3-2-1 Reset + Quiet Study",
+  },
+  lonely: {
+    orbClass: "lonely",
+    title: "Quiet Belonging Without Small Talk",
+    body: "You don’t need loud crowds to belong. Speak gently under a rotating alias like Calm River #62, or join a silent Study Group or evening campus walk.",
+    hint: "Next step: Zero-ID Anonymous Space + Campus Buddies",
+  },
+  calm: {
+    orbClass: "calm",
+    title: "Light Daily Encouragement",
+    body: "Keep today steady and simple. Browse supportive stories from your own college, share something helpful in your Interest Circle, or jot down a private small win.",
+    hint: "Next step: Campus Community + Interest Circles",
+  },
+};
+
+function avatarCrest(label, isAnon = false) {
+  const ch = String(label || "M").trim().charAt(0).toUpperCase() || "M";
+  return `<span class="avatar-crest ${isAnon ? "anon" : ""}" aria-hidden="true">${esc(ch)}</span>`;
+}
+
+function openAuthPortal(mode = "signin") {
+  $("landing-showcase")?.classList.add("hidden");
+  $("auth-portal")?.classList.remove("hidden");
+  if (mode === "register") {
+    $("tab-register")?.click();
+  } else {
+    $("tab-signin")?.click();
+  }
+  window.scrollTo({ top: 0, behavior: document.body.classList.contains("low-bandwidth") ? "auto" : "smooth" });
+  $("auth-username")?.focus();
+}
+
+function openLandingShowcase() {
+  $("auth-portal")?.classList.add("hidden");
+  $("landing-showcase")?.classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: document.body.classList.contains("low-bandwidth") ? "auto" : "smooth" });
+}
+
 const $ = (id) => document.getElementById(id);
 
 function playSoftChime() {
@@ -236,10 +306,11 @@ function showPreviewActionPrompt() {
 async function openSignInFromPreview() {
   $("preview-action-modal").classList.add("hidden");
   try {
+    state.activeView = "home";
+    state.viewHistory = [];
     await api("/api/auth/logout", "POST", {});
-    await loadApp();
-    $("tab-signin").click();
-    $("auth-username").focus();
+    await loadApp({ resetView: true });
+    openAuthPortal("signin");
   } catch (err) {
     showToast(err.message);
   }
@@ -266,12 +337,17 @@ async function api(path, method = "GET", body = null) {
   return data;
 }
 
-async function loadApp(openMoodAfter = false) {
+async function loadApp(arg = false) {
+  const opts = typeof arg === "object" && arg !== null ? arg : { openMoodAfter: Boolean(arg), resetView: false };
+  const openMoodAfter = Boolean(opts.openMoodAfter);
+  const resetView = Boolean(opts.resetView);
   const data = await api("/api/bootstrap");
   state.data = data;
   populateAuthOptions(data);
 
   if (!data.authenticated) {
+    state.activeView = "home";
+    state.viewHistory = [];
     document.body.classList.remove("low-bandwidth");
     $("demo-banner")?.classList.add("hidden");
     $("auth-view").classList.remove("hidden");
@@ -305,10 +381,11 @@ async function loadApp(openMoodAfter = false) {
     $("sidebar-role-label").textContent = data.user.role_label || "Student";
   }
 
-  // Anchor a guard + active view in browser history so swipe-right steps back cleanly instead of exiting
+  // Always default to Home Dashboard when explicitly entering from auth/demo/preview
   const hashView = window.location.hash.replace("#", "");
-  const initialView = VIEW_TITLES[hashView] ? hashView : state.activeView;
-  if (!history.state || history.state.view === "auth") {
+  const initialView = resetView ? "home" : (VIEW_TITLES[hashView] ? hashView : state.activeView || "home");
+  if (resetView || !history.state || history.state.view === "auth") {
+    state.viewHistory = [];
     history.replaceState({ view: "home", guard: true }, "", "#home");
     history.pushState({ view: "home" }, "", "#home");
     if (initialView !== "home") {
@@ -403,29 +480,44 @@ function renderHome() {
             <span class="tiny-note" style="margin:2px 0 0; display:block;">Optional pacing: breathe in gently as the circle expands, pause, and release slowly.</span>
           </div>
         </div>
-        <ol id="guided-steps-list">${(ex.steps || []).map((s, idx) => `<li data-step-idx="${idx}">${esc(s)}</li>`).join("")}</ol>
+        <ul id="guided-steps-list" class="grounding-list">${(ex.steps || []).map((s, idx) => `<li class="grounding-item" data-step-idx="${idx}" title="Click when completed"><span class="g-check">${idx + 1}</span><span>${esc(s)}</span></li>`).join("")}</ul>
         <div id="guided-pause-status" class="tiny-note hidden" style="margin-top:8px; font-weight:600; color:var(--terra-dark);"></div>
       </div>`;
 
+  const recIcons = {
+    anonymous: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+    campus: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>`,
+    reflect: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>`,
+    circles: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>`,
+    buddies: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>`,
+    support: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
+  };
   const recCards = (recommendations.cards || [])
     .map(
       (c) => `
       <div class="card">
-        <h3 style="font-size:1.05rem;">${esc(c.title)}</h3>
+        <div class="card-ico-head">
+          <span class="card-ico-pill" aria-hidden="true">${recIcons[c.target_tab] || recIcons.reflect}</span>
+          <h3 style="font-size:1.05rem; margin:0;">${esc(c.title)}</h3>
+        </div>
         <p class="muted">${esc(c.desc)}</p>
         <button class="btn btn-soft btn-sm" data-goto="${esc(c.target_tab)}" type="button">${esc(c.cta)}</button>
       </div>`
     )
     .join("");
 
+  const heroArt = ex && ex.mode !== "light" ? SECTION_ART.homeReset : SECTION_ART.homeCalm;
   $("view-home").innerHTML = `
     <div class="hero-banner">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
-        <div>
-          <span class="badge badge-terra">Current Mood: ${esc(recommendations.label || latest_mood)}</span>
-          <h2 style="margin-top:8px;">Welcome back, ${esc(user.display_name)}.</h2>
-          <p class="muted" style="margin-bottom:4px;"><strong>${esc(recommendations.headline)}</strong></p>
-          <p class="muted" style="margin-bottom:0;">${esc(recommendations.summary)}</p>
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:flex-start; gap:16px; flex:1; min-width:240px;">
+          <div class="banner-art-box" aria-hidden="true">${heroArt}</div>
+          <div>
+            <span class="badge badge-terra">Current Mood: ${esc(recommendations.label || latest_mood)}</span>
+            <h2 style="margin-top:8px;">Welcome back, ${esc(user.display_name)}.</h2>
+            <p class="muted" style="margin-bottom:4px;"><strong>${esc(recommendations.headline)}</strong></p>
+            <p class="muted" style="margin-bottom:0;">${esc(recommendations.summary)}</p>
+          </div>
         </div>
         <button id="home-change-mood" class="btn btn-outline btn-sm" type="button">Change Today's Mood</button>
       </div>
@@ -476,6 +568,13 @@ function renderHome() {
   `;
 
   $("home-change-mood").onclick = openMoodModal;
+  $("guided-steps-list")?.querySelectorAll(".grounding-item").forEach((li) => {
+    li.onclick = () => {
+      const done = li.classList.toggle("grounding-done");
+      const badge = li.querySelector(".g-check");
+      if (badge) badge.textContent = done ? "✓" : String(Number(li.dataset.stepIdx) + 1);
+    };
+  });
   const chimeBtn = $("toggle-chime-btn");
   if (chimeBtn) {
     chimeBtn.onclick = () => {
@@ -564,7 +663,7 @@ function renderCampus() {
         .map((p) => {
           const isMine = Boolean(p.is_mine);
           const myReacts = new Set(p.my_reactions || []);
-          const authorLabel = isMine ? `<span class="badge badge-you">You</span>` : `<strong>${esc(p.author_display)}</strong>`;
+          const authorLabel = isMine ? `<span class="badge badge-you">You</span>` : `<span class="author-chip">${avatarCrest(p.author_display)}<strong>${esc(p.author_display)}</strong></span>`;
           const topRight = isMine
             ? `<div class="more-wrap">
                  <button class="more-btn" data-more-btn type="button" aria-label="Post options">&#8943;</button>
@@ -817,7 +916,7 @@ function renderAnonymous() {
           return `
       <article class="post-card anon-card ${isMine ? "is-mine" : ""}">
         <div class="post-meta">
-          <span><span class="badge badge-terra">${esc(m.topic)}</span> &nbsp;${authorBadge} &bull; ${esc(m.created_at)}</span>
+          <span class="author-chip"><span class="badge badge-terra">${esc(m.topic)}</span> ${isMine ? authorBadge : `${avatarCrest(m.alias, true)}${authorBadge}`} &bull; ${esc(m.created_at)}</span>
           ${topRight}
         </div>
         <div class="post-body">${esc(m.message)}</div>
@@ -850,20 +949,23 @@ function renderAnonymous() {
     : `<div class="card"><p class="muted">No anonymous conversations in this topic right now—or you left them for quietness.</p></div>`;
 
   $("view-anonymous").innerHTML = `
-    <div class="anon-banner">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
-        <div>
-          <span class="eyebrow">Technically Separated Identity • Quiet Corner</span>
-          <h2>Anonymous Space</h2>
+    <div class="anon-banner banner-with-art">
+      <div style="flex:1; min-width:240px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
+          <div>
+            <span class="eyebrow">Technically Separated Identity • Quiet Corner</span>
+            <h2>Anonymous Space</h2>
+          </div>
+          <button id="ask-no-judge-btn" class="btn btn-soft btn-sm" type="button">Ask Without Judgement</button>
         </div>
-        <button id="ask-no-judge-btn" class="btn btn-soft btn-sm" type="button">Ask Without Judgement</button>
+        <p class="muted" style="margin-bottom:6px;">
+          Built for introverted, shy, or overwhelmed students inside your campus. Other students never see your name, email, or profile—every post receives a temporary rotating alias (e.g., <em>Quiet Cloud #34</em>), and the anonymous database tables store zero user IDs.
+        </p>
+        <p class="tiny-note" style="margin-top:0;">
+          <strong>Honest Safety Notice:</strong> We do not promise absolute anonymity. Automated anti-bullying filters, community reporting, and severe-distress helpline alerts apply to protect student safety.
+        </p>
       </div>
-      <p class="muted" style="margin-bottom:6px;">
-        Built for introverted, shy, or overwhelmed students inside your campus. Other students never see your name, email, or profile—every post receives a temporary rotating alias (e.g., <em>Quiet Cloud #34</em>), and the anonymous database tables store zero user IDs.
-      </p>
-      <p class="tiny-note" style="margin-top:0;">
-        <strong>Honest Safety Notice:</strong> We do not promise absolute anonymity. Automated anti-bullying filters, community reporting, and severe-distress helpline alerts apply to protect student safety.
-      </p>
+      <div class="banner-art-box" aria-hidden="true">${SECTION_ART.anonymous}</div>
     </div>
 
     <div class="split-main">
@@ -1079,7 +1181,7 @@ function renderReflect() {
             .map((t) =>
               t.role === "user"
                 ? `<div class="reflect-turn-user"><strong style="font-size:0.78rem; color:var(--brown-muted); display:block; margin-bottom:2px;">You</strong>${esc(t.content)}</div>`
-                : `<div class="ai-bubble"><strong style="display:block; font-size:0.8rem; color:var(--terra-dark); margin-bottom:4px;">MindSpace Reflection Companion (Non-Diagnostic)</strong>${esc(t.content)}</div>`
+                : `<div class="ai-bubble"><div class="ai-bubble-head"><span class="ai-spark-badge" aria-hidden="true">&#10022;</span><strong style="font-size:0.8rem; color:var(--terra-dark);">MindSpace Reflection Companion (Non-Diagnostic)</strong></div>${esc(t.content)}</div>`
             )
             .join("");
           return `
@@ -1090,7 +1192,7 @@ function renderReflect() {
         </div>
         <div style="font-weight:600; color:var(--brown);">${esc(r.user_text)}</div>
         <div class="ai-bubble">
-          <strong style="display:block; font-size:0.8rem; color:var(--terra-dark); margin-bottom:4px;">MindSpace Reflection Companion (Non-Diagnostic)</strong>
+          <div class="ai-bubble-head"><span class="ai-spark-badge" aria-hidden="true">&#10022;</span><strong style="font-size:0.8rem; color:var(--terra-dark);">MindSpace Reflection Companion (Non-Diagnostic)</strong></div>
           ${esc(r.ai_reply)}
         </div>
         ${followupsHtml}
@@ -1123,9 +1225,14 @@ function renderReflect() {
     <div class="split-main">
       <div class="stack">
         <div class="card">
-          <span class="eyebrow">Private by Default • ${esc(aiLabel)}</span>
-          <h3>Write a Private Reflection</h3>
-          <p class="muted">Only your signed-in account can read these entries. Our companion asks gentle reflective questions—it never diagnoses or replaces professional support.</p>
+          <div class="banner-with-art" style="align-items:flex-start; margin-bottom:10px;">
+            <div style="flex:1;">
+              <span class="eyebrow">Private by Default • ${esc(aiLabel)}</span>
+              <h3>Write a Private Reflection</h3>
+              <p class="muted" style="margin-bottom:0;">Only your signed-in account can read these entries. Our companion responds to what you share—it never diagnoses or replaces professional support.</p>
+            </div>
+            <div class="banner-art-box" aria-hidden="true">${SECTION_ART.reflect}</div>
+          </div>
           <div class="chip-row">
             ${prompts.map((pr) => `<button class="chip" data-prompt="${esc(pr)}" type="button">${esc(pr)}</button>`).join("")}
           </div>
@@ -1212,9 +1319,14 @@ function renderCircles() {
     .map(
       (c) => `
     <div class="card ${c.joined ? "card-linen" : ""}">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-        <h4 style="font-size:1.02rem; margin-bottom:4px;">${esc(c.name)}</h4>
-        <span class="badge">${c.members_count} peers</span>
+      <div class="circle-head-row">
+        <span class="circle-icon-badge" aria-hidden="true">${CIRCLE_ICONS[c.name] || CIRCLE_ICONS["Study Groups"]}</span>
+        <div style="flex:1; min-width:0;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <h4 style="font-size:1.02rem; margin-bottom:2px;">${esc(c.name)}</h4>
+            <span class="badge">${c.members_count} peers</span>
+          </div>
+        </div>
       </div>
       <p class="muted" style="font-size:0.86rem;">${esc(c.desc)}</p>
       <div class="action-group">
@@ -1231,7 +1343,7 @@ function renderCircles() {
     ? visiblePosts
         .map((p) => {
           const isMine = Boolean(p.is_mine);
-          const authorLabel = isMine ? `<span class="badge badge-you">You</span>` : `<strong>${esc(p.author_display)}</strong>`;
+          const authorLabel = isMine ? `<span class="badge badge-you">You</span>` : `<span class="author-chip">${avatarCrest(p.author_display)}<strong>${esc(p.author_display)}</strong></span>`;
           const topRight = isMine
             ? `<div class="more-wrap">
                  <button class="more-btn" data-more-btn type="button" aria-label="Circle post options">&#8943;</button>
@@ -1505,7 +1617,7 @@ function renderBuddies() {
           (sr) => `
         <div class="study-desk-item ${sr.is_mine ? "is-mine" : ""}">
           <div>
-            <strong style="font-size:0.9rem;">${sr.is_mine ? '<span class="badge badge-you">You</span> ' : ""}${esc(sr.display_name)}</strong>
+            <strong style="font-size:0.9rem;"><span class="desk-lamp-dot" aria-hidden="true"></span>${sr.is_mine ? '<span class="badge badge-you">You</span> ' : ""}${esc(sr.display_name)}</strong>
             <div class="muted" style="font-size:0.82rem;">Working on: ${esc(sr.focus_topic)}</div>
           </div>
           <span class="badge">${sr.duration_mins}m</span>
@@ -1515,9 +1627,12 @@ function renderBuddies() {
     : `<p class="muted" style="margin:0;">Quiet desks open—sit down whenever you want low-pressure company.</p>`;
 
   $("view-buddies").innerHTML = `
-    <div class="hero-banner">
-      <h3>Low-Pressure Campus Connections</h3>
-      <p class="muted" style="margin-bottom:0;">Find a quiet study partner or sit in the silent campus study room. No cameras, no mics, and personal phone numbers are never publicly displayed.</p>
+    <div class="hero-banner banner-with-art">
+      <div style="flex:1;">
+        <h3>Low-Pressure Campus Connections</h3>
+        <p class="muted" style="margin-bottom:0;">Find a quiet study partner or sit in the silent campus study room. No cameras, no mics, and personal phone numbers are never publicly displayed.</p>
+      </div>
+      <div class="banner-art-box" aria-hidden="true">${SECTION_ART.study}</div>
     </div>
 
     <div class="study-room-card">
@@ -1801,13 +1916,16 @@ function renderSupport() {
     .join("");
 
   $("view-support").innerHTML = `
-    <div class="hero-banner">
-      <span class="eyebrow">Urgent Support vs. General Community</span>
-      <h2>Professional Care &amp; Verified Helplines</h2>
-      <p class="muted" style="margin-bottom:0;">
-        MindSpace's community circles and AI reflection companion are <strong>not a substitute for professional mental-health care</strong>.
-        If you feel unsafe or in crisis, please contact a verified human helpline below immediately.
-      </p>
+    <div class="hero-banner banner-with-art">
+      <div style="flex:1;">
+        <span class="eyebrow">Urgent Support vs. General Community</span>
+        <h2>Professional Care &amp; Verified Helplines</h2>
+        <p class="muted" style="margin-bottom:0;">
+          MindSpace's community circles and AI reflection companion are <strong>not a substitute for professional mental-health care</strong>.
+          If you feel unsafe or in crisis, please contact a verified human helpline below immediately.
+        </p>
+      </div>
+      <div class="banner-art-box" aria-hidden="true">${SECTION_ART.support}</div>
     </div>
 
     <h3 style="margin-bottom:12px;">Urgent Support &amp; Verified Helplines (India)</h3>
@@ -2255,7 +2373,7 @@ function bindEvents() {
       $("auth-main-panel").classList.remove("hidden");
       resetForgotUI();
       showToast("Password updated! You are now signed in.");
-      await loadApp();
+      await loadApp({ resetView: true });
     } catch (err) {
       $("forgot-error").textContent = err.message;
       $("forgot-error").classList.remove("hidden");
@@ -2288,7 +2406,7 @@ function bindEvents() {
               password: $("auth-password").value,
             };
       await api(endpoint, "POST", payload);
-      await loadApp(true);
+      await loadApp({ openMoodAfter: true, resetView: true });
     } catch (err) {
       if (err.code === "account_not_found") {
         const typed = $("auth-username").value.trim();
@@ -2311,39 +2429,71 @@ function bindEvents() {
     }
   };
 
-  $("demo-login-btn").onclick = async () => {
+  const runDemoLogin = async () => {
     try {
+      sessionStorage.removeItem("mindspace_mood_seen");
       await api("/api/auth/demo", "POST", { role: "student" });
       showToast("Demo account ready—valid for 24 hours, then auto-deleted.");
-      await loadApp();
+      await loadApp({ openMoodAfter: true, resetView: true });
     } catch (err) {
       showToast(err.message);
     }
   };
 
-  $("preview-mindspace-btn").onclick = async () => {
+  const runPreviewLogin = async () => {
     try {
       await api("/api/auth/preview", "POST", {});
       showToast("MindSpace preview ready.");
-      await loadApp();
-      switchView("home");
+      await loadApp({ resetView: true });
     } catch (err) {
       showToast(err.message);
     }
   };
+
+  $("demo-login-btn").onclick = runDemoLogin;
+  $("preview-mindspace-btn").onclick = runPreviewLogin;
+  if ($("hero-demo-btn")) $("hero-demo-btn").onclick = runDemoLogin;
+  if ($("landing-bottom-demo")) $("landing-bottom-demo").onclick = runDemoLogin;
+  if ($("hero-preview-btn")) $("hero-preview-btn").onclick = runPreviewLogin;
+  if ($("landing-preview-top")) $("landing-preview-top").onclick = runPreviewLogin;
+
+  if ($("landing-goto-signin")) $("landing-goto-signin").onclick = () => openAuthPortal("signin");
+  if ($("landing-goto-register")) $("landing-goto-register").onclick = () => openAuthPortal("register");
+  if ($("hero-explore-btn")) $("hero-explore-btn").onclick = () => openAuthPortal("register");
+  if ($("landing-bottom-join")) $("landing-bottom-join").onclick = () => openAuthPortal("signin");
+  if ($("auth-back-landing")) $("auth-back-landing").onclick = openLandingShowcase;
+  if ($("landing-brand-btn")) $("landing-brand-btn").onclick = openLandingShowcase;
+
+  $("landing-mood-pills")?.querySelectorAll(".l-mood-pill").forEach((pill) => {
+    pill.onclick = () => {
+      const key = pill.dataset.lmood;
+      const item = LANDING_MOOD_PREVIEWS[key];
+      if (!item) return;
+      $("landing-mood-pills").querySelectorAll(".l-mood-pill").forEach((x) => x.classList.remove("active"));
+      pill.classList.add("active");
+      const orb = $("landing-aura-orb");
+      if (orb) {
+        orb.classList.remove("calm", "lonely", "nervous", "overwhelmed");
+        orb.classList.add(item.orbClass);
+      }
+      if ($("lm-title")) $("lm-title").textContent = item.title;
+      if ($("lm-body")) $("lm-body").textContent = item.body;
+      if ($("lm-action-hint")) $("lm-action-hint").textContent = item.hint;
+    };
+  });
 
   $("demo-upgrade-btn").onclick = async () => {
     sessionStorage.removeItem("mindspace_mood_seen");
     await api("/api/auth/logout", "POST", {});
-    await loadApp();
-    $("tab-register").click();
-    $("auth-username")?.focus();
+    await loadApp({ resetView: true });
+    openAuthPortal("register");
   };
 
   $("logout-btn").onclick = async () => {
     sessionStorage.removeItem("mindspace_mood_seen");
     await api("/api/auth/logout", "POST", {});
-    await loadApp();
+    openLandingShowcase();
+    await loadApp({ resetView: true });
   };
 
   document.querySelectorAll(".nav-item").forEach((b) => {
