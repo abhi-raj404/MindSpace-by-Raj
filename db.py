@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import sqlite3
+import unicodedata
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -14,6 +16,20 @@ _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _USE_TMP_DB = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) or not os.access(_BASE_DIR, os.W_OK)
 DB_PATH = os.environ.get("MINDSPACE_DB_PATH") or os.path.join("/tmp" if _USE_TMP_DB else _BASE_DIR, "mindspace.db")
 _INITIALIZING_DB = False
+
+
+def normalize_email(raw: str) -> str:
+    """Normalize email deterministically across registration, login, and recovery."""
+    text = unicodedata.normalize("NFKC", str(raw or ""))
+    for ch in ("\u200b", "\u200c", "\u200d", "\ufeff", "\xa0"):
+        text = text.replace(ch, "")
+    return text.strip().lower()[:160]
+
+
+def slugify(raw: str) -> str:
+    """Create a URL-safe slug from a campus name."""
+    s = re.sub(r"[^a-z0-9]+", "-", str(raw or "").strip().lower()).strip("-")
+    return s[:64] or "campus"
 
 COMMUNITY_CATEGORIES = [
     "College Life",
@@ -40,15 +56,28 @@ ROLES = {
     "student": "Student",
     "club_lead": "Student Club / Peer Coordinator",
     "wellness_team": "Campus Wellness Team / Counsellor",
+    "college_admin": "College Administrator",
+    "platform_admin": "Platform Administrator",
+}
+
+PUBLIC_SIGNUP_ROLES = {
+    "student": "Student",
+    "club_lead": "Student Coordinator (Requires College Approval)",
 }
 
 
 def get_connection() -> sqlite3.Connection:
     if not _INITIALIZING_DB and (not os.path.exists(DB_PATH) or os.path.getsize(DB_PATH) == 0):
         init_db()
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 15000")
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA synchronous = NORMAL")
+    except sqlite3.OperationalError:
+        pass
     return conn
 
 
@@ -355,20 +384,263 @@ def _init_db_inner(conn: sqlite3.Connection) -> None:
             reason TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS campus_announcements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            campus_id INTEGER NOT NULL DEFAULT 1,
+            author_user_id INTEGER NOT NULL DEFAULT 0,
+            author_name TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'Announcement',
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            is_pinned INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS campus_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            campus_id INTEGER NOT NULL DEFAULT 1,
+            creator_user_id INTEGER NOT NULL DEFAULT 0,
+            creator_name TEXT NOT NULL,
+            title TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'Student Event',
+            event_date TEXT NOT NULL,
+            location TEXT NOT NULL,
+            description TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS campus_event_rsvps (
+            event_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (event_id, user_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS email_verification_otps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            otp_hash TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            used INTEGER NOT NULL DEFAULT 0,
+            expires_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS circles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            campus_id INTEGER NOT NULL DEFAULT 1,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL,
+            tone TEXT NOT NULL DEFAULT 'tone-blue',
+            deleted_by_admin INTEGER NOT NULL DEFAULT 0,
+            deletion_reason TEXT NOT NULL DEFAULT '',
+            deleted_at TEXT NOT NULL DEFAULT '',
+            deleted_by_role TEXT NOT NULL DEFAULT '',
+            edited_by_admin INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS campus_counsellors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            campus_id INTEGER NOT NULL DEFAULT 1,
+            name TEXT NOT NULL,
+            role_title TEXT NOT NULL,
+            languages TEXT NOT NULL DEFAULT 'English, Hindi',
+            focus TEXT NOT NULL,
+            slots_json TEXT NOT NULL DEFAULT '["Mon 11:00 AM", "Wed 3:30 PM"]',
+            is_placeholder INTEGER NOT NULL DEFAULT 1,
+            deleted_by_admin INTEGER NOT NULL DEFAULT 0,
+            deletion_reason TEXT NOT NULL DEFAULT '',
+            deleted_at TEXT NOT NULL DEFAULT '',
+            deleted_by_role TEXT NOT NULL DEFAULT '',
+            edited_by_admin INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS campus_helplines (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            campus_id INTEGER NOT NULL DEFAULT 1,
+            name TEXT NOT NULL,
+            contact TEXT NOT NULL,
+            note TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'Campus Support',
+            is_verified INTEGER NOT NULL DEFAULT 0,
+            deleted_by_admin INTEGER NOT NULL DEFAULT 0,
+            deletion_reason TEXT NOT NULL DEFAULT '',
+            deleted_at TEXT NOT NULL DEFAULT '',
+            deleted_by_role TEXT NOT NULL DEFAULT '',
+            edited_by_admin INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS platform_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS pending_registrations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token TEXT UNIQUE NOT NULL,
+            email TEXT NOT NULL,
+            username TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            display_name TEXT NOT NULL,
+            requested_role TEXT NOT NULL DEFAULT '',
+            campus_id INTEGER NOT NULL DEFAULT 1,
+            new_campus_name TEXT NOT NULL DEFAULT '',
+            new_campus_city TEXT NOT NULL DEFAULT 'India',
+            otp_hash TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            resend_count INTEGER NOT NULL DEFAULT 0,
+            last_sent_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS feedback_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            feedback_uid TEXT UNIQUE NOT NULL,
+            user_id INTEGER NOT NULL,
+            sender_role TEXT NOT NULL DEFAULT 'student',
+            campus_id INTEGER NOT NULL DEFAULT 1,
+            recipient_type TEXT NOT NULL DEFAULT 'college_admin',
+            categories_json TEXT NOT NULL DEFAULT '[]',
+            priority TEXT NOT NULL DEFAULT 'Normal',
+            subject TEXT NOT NULL,
+            description TEXT NOT NULL,
+            attachment_name TEXT NOT NULL DEFAULT '',
+            attachment_data TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'Submitted',
+            admin_response TEXT NOT NULL DEFAULT '',
+            responded_by INTEGER,
+            responded_by_name TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS user_preferences (
+            user_id INTEGER PRIMARY KEY,
+            theme TEXT NOT NULL DEFAULT 'light',
+            accent_color TEXT NOT NULL DEFAULT 'terracotta',
+            font_size TEXT NOT NULL DEFAULT 'medium',
+            layout_density TEXT NOT NULL DEFAULT 'comfortable',
+            account_visibility TEXT NOT NULL DEFAULT 'campus',
+            profile_visibility TEXT NOT NULL DEFAULT 'campus',
+            online_status_visible INTEGER NOT NULL DEFAULT 1,
+            activity_visibility INTEGER NOT NULL DEFAULT 1,
+            allow_interactions_from TEXT NOT NULL DEFAULT 'campus',
+            notification_privacy INTEGER NOT NULL DEFAULT 0,
+            profile_sharing_enabled INTEGER NOT NULL DEFAULT 1,
+            notif_email INTEGER NOT NULL DEFAULT 1,
+            notif_in_app INTEGER NOT NULL DEFAULT 1,
+            notif_college_announcements INTEGER NOT NULL DEFAULT 1,
+            notif_platform_announcements INTEGER NOT NULL DEFAULT 1,
+            notif_feedback_responses INTEGER NOT NULL DEFAULT 1,
+            notif_community_activity INTEGER NOT NULL DEFAULT 1,
+            notif_security_alerts INTEGER NOT NULL DEFAULT 1,
+            language TEXT NOT NULL DEFAULT 'English',
+            reduced_motion INTEGER NOT NULL DEFAULT 0,
+            high_contrast INTEGER NOT NULL DEFAULT 0,
+            data_saver INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS login_activity (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            event_type TEXT NOT NULL DEFAULT 'login',
+            device_label TEXT NOT NULL DEFAULT 'Web Browser',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS announcement_reads (
+            announcement_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            read_at TEXT NOT NULL,
+            PRIMARY KEY (announcement_id, user_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            identifier TEXT PRIMARY KEY,
+            failures INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT NOT NULL DEFAULT '',
+            last_attempt_at TEXT NOT NULL DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS email_change_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            new_email TEXT NOT NULL,
+            otp_hash TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            expires_at TEXT NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
         """
     )
 
     # Safe migrations for existing DBs
+    _ensure_column(cur, "campuses", "slug", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "domain", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "website", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "logo_url", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "description", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "support_email", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "support_hours", "TEXT NOT NULL DEFAULT 'Mon-Fri 10:00 AM - 5:00 PM'")
+    _ensure_column(cur, "campuses", "support_location", "TEXT NOT NULL DEFAULT 'Student Wellness Office'")
+    _ensure_column(cur, "campuses", "status", "TEXT NOT NULL DEFAULT 'approved'")
+    _ensure_column(cur, "campuses", "verification_note", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "admin_contact_name", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "admin_contact_email", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "admin_contact_designation", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campuses", "created_by_user_id", "INTEGER")
+    _ensure_column(cur, "campuses", "verified_at", "TEXT NOT NULL DEFAULT ''")
+
     _ensure_column(cur, "users", "email", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "users", "role", "TEXT NOT NULL DEFAULT 'student'")
     _ensure_column(cur, "users", "campus_id", "INTEGER NOT NULL DEFAULT 1")
     _ensure_column(cur, "users", "low_bandwidth", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(cur, "users", "is_demo", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(cur, "users", "demo_expires_at", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "users", "verification_status", "TEXT NOT NULL DEFAULT 'verified'")
+    _ensure_column(cur, "users", "requested_role", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "users", "email_verified", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(cur, "users", "approval_welcome_seen", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(cur, "users", "full_name", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "users", "phone", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "users", "bio", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "users", "avatar_url", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(cur, "sessions", "is_preview", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(cur, "sessions", "demo_mode_active", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(cur, "sessions", "device_label", "TEXT NOT NULL DEFAULT 'Web Browser'")
+    _ensure_column(cur, "sessions", "last_active_at", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "campus_announcements", "priority", "TEXT NOT NULL DEFAULT 'Normal'")
+    _ensure_column(cur, "campus_announcements", "is_platform_wide", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(cur, "campus_announcements", "updated_at", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "moderation_reports", "campus_id", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(cur, "moderation_reports", "reporter_user_id", "INTEGER")
+    _ensure_column(cur, "moderation_reports", "status", "TEXT NOT NULL DEFAULT 'pending'")
+    _ensure_column(cur, "moderation_reports", "resolved_by", "INTEGER")
+    _ensure_column(cur, "moderation_reports", "resolution_note", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(cur, "moderation_reports", "resolved_at", "TEXT NOT NULL DEFAULT ''")
+
     cur.execute("UPDATE users SET email = 'abhijeet@mindspace.demo' WHERE id = 1 AND email = ''")
     cur.execute("UPDATE users SET email = 'wellness@mindspace.demo' WHERE username = 'wellness_demo' AND email = ''")
-    cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users(LOWER(email)) WHERE email != ''")
+    for uid_row in cur.execute("SELECT id, email FROM users WHERE email != ''").fetchall():
+        norm = normalize_email(uid_row["email"])
+        if norm != uid_row["email"]:
+            clash = cur.execute(
+                "SELECT id FROM users WHERE LOWER(TRIM(email)) = ? AND id != ?", (norm, uid_row["id"])
+            ).fetchone()
+            if not clash:
+                cur.execute("UPDATE users SET email = ? WHERE id = ?", (norm, uid_row["id"]))
+    cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users(LOWER(TRIM(email))) WHERE email != ''")
     _ensure_column(cur, "mood_checkins", "user_id", "INTEGER NOT NULL DEFAULT 1")
     _ensure_column(cur, "mood_checkins", "campus_id", "INTEGER NOT NULL DEFAULT 1")
     _ensure_column(cur, "reflections", "user_id", "INTEGER NOT NULL DEFAULT 1")
@@ -388,20 +660,110 @@ def _init_db_inner(conn: sqlite3.Connection) -> None:
     _ensure_column(cur, "counsellor_requests", "user_id", "INTEGER NOT NULL DEFAULT 1")
     _ensure_column(cur, "counsellor_requests", "campus_id", "INTEGER NOT NULL DEFAULT 1")
 
+    for tbl in (
+        "campus_posts",
+        "campus_replies",
+        "anonymous_messages",
+        "anonymous_replies",
+        "circle_posts",
+        "circle_replies",
+        "challenges",
+        "buddies",
+        "circles",
+        "campus_counsellors",
+        "campus_helplines",
+    ):
+        _ensure_column(cur, tbl, "deleted_by_admin", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(cur, tbl, "deletion_reason", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(cur, tbl, "deleted_at", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(cur, tbl, "deleted_by_role", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(cur, tbl, "edited_by_admin", "INTEGER NOT NULL DEFAULT 0")
+
     now = datetime.now()
     now_str = now.strftime("%Y-%m-%d %H:%M")
 
-    # Seed campuses (multi-campus isolation!)
+    # Seed ONLY "Demo College" as default sandbox campus so real college names remain free for real onboarding
     cur.execute("SELECT COUNT(*) FROM campuses")
     if cur.fetchone()[0] == 0:
         cur.executemany(
-            "INSERT INTO campuses (id, name, city, kind, created_at) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO campuses (id, name, city, kind, status, created_at) VALUES (?, ?, ?, ?, 'approved', ?)",
             [
-                (1, "PW Institute of Innovation, Pune", "Pune", "Engineering & Tech Institute", now_str),
-                (2, "Horizon Institute of Technology", "Bengaluru", "University Campus (Demo)", now_str),
-                (3, "Sahyadri Arts & Science College", "Pune", "Degree College (Demo)", now_str),
+                (1, "Demo College", "Pune", "Interactive Demo Sandbox", now_str),
             ],
         )
+
+    # Migrate legacy seeded sample colleges to "Demo College" while preserving real onboarded colleges (e.g., Raj Institute of innovation)
+    legacy_c1 = cur.execute("SELECT id, slug FROM campuses WHERE id = 1").fetchone()
+    if legacy_c1 and legacy_c1["slug"] in ("", "pwioi-pune"):
+        cur.execute(
+            """
+            UPDATE campuses
+            SET name = 'Demo College',
+                slug = 'demo-college',
+                city = 'Pune',
+                kind = 'Interactive Demo Sandbox',
+                domain = 'demo.mindspace.edu',
+                website = 'https://mindspace.demo',
+                logo_url = '',
+                description = 'Interactive MindSpace demo campus where reviewers and students can preview feeds, circles, counselling, and admin tools.',
+                support_email = 'wellness@demo.mindspace.edu',
+                support_hours = 'Mon-Fri 10:00 AM - 5:00 PM',
+                support_location = 'Student Wellness Office (Demo)',
+                status = 'approved',
+                admin_contact_name = 'Demo College Admin',
+                admin_contact_email = 'admin@demo.mindspace.demo',
+                admin_contact_designation = 'Campus Administrator (Demo)',
+                verified_at = ?
+            WHERE id = 1
+            """,
+            (now_str,),
+        )
+        cur.execute("UPDATE campus_announcements SET author_name = 'Demo College Wellness Desk' WHERE campus_id = 1 AND author_name LIKE 'PWIOI%'")
+        cur.execute("UPDATE campus_events SET creator_name = 'Demo College Wellness Desk' WHERE campus_id = 1 AND creator_name LIKE 'PWIOI%'")
+    # Remove old fake seeded demo campuses (Horizon, Sahyadri, Deccan Design) so real colleges can register cleanly
+    for old_slug, old_name in (
+        ("horizon-bengaluru", "Horizon Institute of Technology"),
+        ("sahyadri-pune", "Sahyadri Arts & Science College"),
+        ("deccan-design-pune", "Deccan Design & Liberal Arts University"),
+    ):
+        old_row = cur.execute("SELECT id FROM campuses WHERE slug = ? OR name = ?", (old_slug, old_name)).fetchone()
+        if old_row and int(old_row["id"]) != 1:
+            old_cid = int(old_row["id"])
+            for u_row in cur.execute("SELECT id FROM users WHERE campus_id = ? AND username IN ('horizon_admin', 'horizon_student', 'deccan_admin')", (old_cid,)).fetchall():
+                delete_user_records(conn, int(u_row["id"]))
+            remaining_real = cur.execute("SELECT COUNT(*) FROM users WHERE campus_id = ?", (old_cid,)).fetchone()[0]
+            if remaining_real == 0:
+                for tbl_clean in ("campus_announcements", "campus_events", "campus_posts", "anonymous_messages", "circle_posts", "buddies", "challenges", "study_room_presence", "circles", "campus_counsellors", "campus_helplines"):
+                    cur.execute(f"DELETE FROM {tbl_clean} WHERE campus_id = ?", (old_cid,))
+                cur.execute("DELETE FROM campuses WHERE id = ?", (old_cid,))
+
+    # Ensure Campus 1 metadata matches Demo College if freshly inserted
+    cur.execute(
+        """
+        UPDATE campuses
+        SET slug = CASE WHEN slug = '' THEN 'demo-college' ELSE slug END,
+            domain = CASE WHEN domain = '' THEN 'demo.mindspace.edu' ELSE domain END,
+            website = CASE WHEN website = '' THEN 'https://mindspace.demo' ELSE website END,
+            description = CASE WHEN description = '' THEN 'Interactive MindSpace demo campus where reviewers and students can preview feeds, circles, counselling, and admin tools.' ELSE description END,
+            support_email = CASE WHEN support_email = '' THEN 'wellness@demo.mindspace.edu' ELSE support_email END,
+            status = 'approved',
+            admin_contact_name = CASE WHEN admin_contact_name = '' THEN 'Demo College Admin' ELSE admin_contact_name END,
+            admin_contact_email = CASE WHEN admin_contact_email = '' THEN 'admin@demo.mindspace.demo' ELSE admin_contact_email END,
+            admin_contact_designation = CASE WHEN admin_contact_designation = '' THEN 'Campus Administrator (Demo)' ELSE admin_contact_designation END,
+            verified_at = CASE WHEN verified_at = '' THEN ? ELSE verified_at END
+        WHERE id = 1
+        """,
+        (now_str,),
+    )
+    # Restore any institution primary contact admin (like admin@gmail.com) accidentally downgraded earlier
+    cur.execute(
+        """
+        UPDATE users
+        SET role = 'college_admin', requested_role = ''
+        WHERE email IN (SELECT admin_contact_email FROM campuses WHERE admin_contact_email != '')
+          AND role != 'college_admin' AND role != 'platform_admin'
+        """
+    )
 
     # Seed demo Student (id=1) & demo Wellness Team coordinator (id=2 if missing)
     cur.execute("SELECT COUNT(*) FROM users")
@@ -601,6 +963,144 @@ def _init_db_inner(conn: sqlite3.Connection) -> None:
         )
         cur.execute("INSERT OR IGNORE INTO challenge_joins (user_id, challenge_id) VALUES (1, 2)")
 
+    # Ensure every campus has editable Interest Circles, Counsellors, and Helpline cards
+    tone_map = {
+        "Coding and Technology": "tone-blue",
+        "Gaming": "tone-lavender",
+        "Music": "tone-rose",
+        "Art and Creativity": "tone-terra",
+        "Reading": "tone-honey",
+        "Fitness": "tone-sage",
+        "Startups and Entrepreneurship": "tone-peach",
+        "Study Groups": "tone-slate",
+    }
+    campus_ids_all = [int(r["id"]) for r in cur.execute("SELECT id FROM campuses").fetchall()]
+    for cid_item in campus_ids_all:
+        ensure_campus_defaults(conn, cid_item, now_str, tone_map)
+
+    # Remove old demo platform_admin & legacy college admin demo accounts, keep Demo College & real Platform Head
+    cur.execute("DELETE FROM users WHERE email = 'platform@mindspace.demo' AND role = 'platform_admin'")
+    cur.execute("UPDATE users SET username = 'demo_admin', email = 'admin@demo.mindspace.demo', password_hash = ?, display_name = 'Demo_College_Admin' WHERE username = 'pw_admin'", (hash_password("Demo#Admin1"),))
+
+    extra_accounts = [
+        (
+            "demo_admin",
+            "admin@demo.mindspace.demo",
+            "Demo#Admin1",
+            "Demo_College_Admin",
+            "college_admin",
+            1,
+            "Study Groups,Fitness",
+            "verified",
+        ),
+        (
+            "platform_head",
+            "abhijeetyash8@gmail.com",
+            "2469",
+            "Abhijeet Raj (Platform Head)",
+            "platform_admin",
+            1,
+            "Study Groups",
+            "verified",
+        ),
+    ]
+    for uname, uemail, upwd, udname, urole, ucid, uints, uvstat in extra_accounts:
+        exists_u = cur.execute(
+            "SELECT id, role FROM users WHERE LOWER(TRIM(email)) = LOWER(?) OR LOWER(TRIM(username)) = LOWER(?)",
+            (uemail, uname),
+        ).fetchone()
+        if exists_u:
+            if urole == "platform_admin":
+                cur.execute(
+                    "UPDATE users SET role = 'platform_admin', email = ?, password_hash = ?, display_name = ?, verification_status = 'verified', email_verified = 1 WHERE id = ?",
+                    (normalize_email(uemail), hash_password(upwd), udname, exists_u["id"]),
+                )
+        else:
+            cur.execute(
+                """
+                INSERT INTO users (
+                    username, email, password_hash, display_name, role, campus_id, interests,
+                    use_nickname, private_reflections, mood_popup_enabled, gentle_notifications,
+                    low_bandwidth, onboarding_done, consent_accepted, verification_status, email_verified, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, 1, 0, 1, 1, ?, 1, ?)
+                """,
+                (uname, normalize_email(uemail), hash_password(upwd), udname, urole, ucid, uints, uvstat, now_str),
+            )
+
+    # Seed Campus 1 official announcements and campus events for Demo College
+    cur.execute("SELECT COUNT(*) FROM campus_announcements WHERE campus_id = 1")
+    if cur.fetchone()[0] == 0:
+        cur.executemany(
+            """
+            INSERT INTO campus_announcements (campus_id, author_user_id, author_name, category, title, body, is_pinned, created_at)
+            VALUES (?, 0, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    1,
+                    "Demo College Wellness Desk",
+                    "Wellbeing Update",
+                    "Quiet Study Hours Extended Before Mid-Semester Projects",
+                    "The Quiet Reading Corner on Floor 2 stays open until 9:30 PM all week with zero noisy group calls—bring headphones or tea.",
+                    1,
+                    now_str,
+                ),
+                (
+                    1,
+                    "Demo College Peer Coordinators",
+                    "Workshop",
+                    "First-Semester Coding Rhythm — No-Comparison Peer Circle",
+                    "Stuck on recursion, DSA arrays, or lab setup? Drop in Friday at 5 PM for slow, friendly peer pairing.",
+                    0,
+                    now_str,
+                ),
+            ],
+        )
+
+    cur.execute("SELECT COUNT(*) FROM campus_events WHERE campus_id = 1")
+    if cur.fetchone()[0] == 0:
+        cur.executemany(
+            """
+            INSERT INTO campus_events (campus_id, creator_user_id, creator_name, title, category, event_date, location, description, created_at)
+            VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    1,
+                    "Demo College Wellness Desk",
+                    "Unplug & Sketch: Courtyard Sunset Break",
+                    "Creative Break",
+                    "Saturday • 5:15 PM",
+                    "Academic Block Lawn",
+                    "25 minutes off laptops—notebooks, watercolors, acoustic playlist, and warm tea.",
+                    now_str,
+                ),
+                (
+                    1,
+                    "Demo College Peer Coordinators",
+                    "Evening Mindful Breathing & Gentle Check-In",
+                    "Mindfulness Session",
+                    "Wednesday • 6:00 PM",
+                    "Wellbeing Room B-104",
+                    "Calm peer facilitation open to all years—listen quietly or participate at your own pace.",
+                    now_str,
+                ),
+            ],
+        )
+
+    # Seed platform settings
+    default_platform_settings = [
+        ("require_college_approval", "true"),
+        ("allow_open_student_signup", "true"),
+        ("crisis_helpline_banner", "Tele-MANAS 14416 (24x7) • Kiran 1800-599-0019"),
+        ("max_demo_hours", "24"),
+    ]
+    for k, v in default_platform_settings:
+        cur.execute(
+            "INSERT OR IGNORE INTO platform_settings (key, value, updated_at) VALUES (?, ?, ?)",
+            (k, v, now_str),
+        )
+
     purge_expired_demo_accounts(conn)
     conn.commit()
 
@@ -625,12 +1125,148 @@ def delete_user_records(conn: sqlite3.Connection, uid: int, keep_primary_demo: b
     conn.execute("DELETE FROM buddies WHERE owner_user_id = ?", (uid,))
     conn.execute("DELETE FROM study_room_presence WHERE user_id = ?", (uid,))
     conn.execute("DELETE FROM blocked_authors WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM campus_event_rsvps WHERE user_id = ?", (uid,))
     conn.execute("DELETE FROM password_reset_otps WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM email_verification_otps WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM user_preferences WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM login_activity WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM announcement_reads WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM feedback_items WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM email_change_requests WHERE user_id = ?", (uid,))
     conn.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
     if keep_primary_demo and uid == 1:
         conn.execute("UPDATE users SET onboarding_done = 0 WHERE id = 1")
     else:
         conn.execute("DELETE FROM users WHERE id = ?", (uid,))
+
+
+DEFAULT_USER_PREFERENCES: dict[str, Any] = {
+    "theme": "light",
+    "accent_color": "terracotta",
+    "font_size": "medium",
+    "layout_density": "comfortable",
+    "account_visibility": "campus",
+    "profile_visibility": "campus",
+    "online_status_visible": 1,
+    "activity_visibility": 1,
+    "allow_interactions_from": "campus",
+    "notification_privacy": 0,
+    "profile_sharing_enabled": 1,
+    "notif_email": 1,
+    "notif_in_app": 1,
+    "notif_college_announcements": 1,
+    "notif_platform_announcements": 1,
+    "notif_feedback_responses": 1,
+    "notif_community_activity": 1,
+    "notif_security_alerts": 1,
+    "language": "English",
+    "reduced_motion": 0,
+    "high_contrast": 0,
+    "data_saver": 0,
+}
+
+
+def get_user_preferences(conn: sqlite3.Connection, uid: int) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM user_preferences WHERE user_id = ?", (uid,)).fetchone()
+    prefs = dict(DEFAULT_USER_PREFERENCES)
+    if row:
+        for k in prefs:
+            if k in row.keys() and row[k] is not None:
+                prefs[k] = row[k]
+    prefs["notif_security_alerts"] = 1
+    return prefs
+
+
+def ensure_campus_defaults(
+    conn: sqlite3.Connection,
+    campus_id: int,
+    now_str: str | None = None,
+    tone_map: dict[str, str] | None = None,
+) -> None:
+    """Seed editable Interest Circles, Counsellor slots, and Helplines for any campus if empty."""
+    now_val = now_str or datetime.now().strftime("%Y-%m-%d %H:%M")
+    tones = tone_map or {
+        "Coding and Technology": "tone-blue",
+        "Gaming": "tone-lavender",
+        "Music": "tone-rose",
+        "Art and Creativity": "tone-terra",
+        "Reading": "tone-honey",
+        "Fitness": "tone-sage",
+        "Startups and Entrepreneurship": "tone-peach",
+        "Study Groups": "tone-slate",
+    }
+    cur = conn.cursor()
+    if cur.execute("SELECT COUNT(*) FROM circles WHERE campus_id = ?", (campus_id,)).fetchone()[0] == 0:
+        cur.executemany(
+            "INSERT INTO circles (campus_id, name, description, tone, created_at) VALUES (?, ?, ?, ?, ?)",
+            [
+                (campus_id, c["name"], c["desc"], tones.get(c["name"], "tone-blue"), now_val)
+                for c in INTEREST_CIRCLES
+            ],
+        )
+    if cur.execute("SELECT COUNT(*) FROM campus_counsellors WHERE campus_id = ?", (campus_id,)).fetchone()[0] == 0:
+        cur.executemany(
+            """
+            INSERT INTO campus_counsellors (campus_id, name, role_title, languages, focus, slots_json, is_placeholder, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+            """,
+            [
+                (
+                    campus_id,
+                    "Campus Counsellor Slot A (Demo Placeholder)",
+                    "Replace with verified campus counsellor directory",
+                    "English, Hindi",
+                    "First-year adjustment, homesickness, academic overwhelm",
+                    '["Mon 11:00 AM (Demo)", "Wed 3:30 PM (Demo)", "Fri 2:00 PM (Demo)"]',
+                    now_val,
+                ),
+                (
+                    campus_id,
+                    "Student Wellness Mentor Slot B (Demo Placeholder)",
+                    "Replace with verified campus wellness team contact",
+                    "English, Hindi",
+                    "Exam stress, study-life balance, peer transition",
+                    '["Tue 12:00 PM (Demo)", "Thu 4:00 PM (Demo)"]',
+                    now_val,
+                ),
+            ],
+        )
+    if cur.execute("SELECT COUNT(*) FROM campus_helplines WHERE campus_id = ?", (campus_id,)).fetchone()[0] == 0:
+        cur.executemany(
+            """
+            INSERT INTO campus_helplines (campus_id, name, contact, note, kind, is_verified, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    campus_id,
+                    "Tele-MANAS (Govt. of India 24x7 Mental Health Helpline)",
+                    "14416 or 1-800-891-4416",
+                    "Official Government of India toll-free, confidential 24x7 support.",
+                    "Urgent / 24x7 Helpline",
+                    1,
+                    now_val,
+                ),
+                (
+                    campus_id,
+                    "Kiran Mental Health Helpline (Ministry of Social Justice & Empowerment)",
+                    "1800-599-0019",
+                    "Official 24x7 toll-free multilingual mental health support in India.",
+                    "Urgent / 24x7 Helpline",
+                    1,
+                    now_val,
+                ),
+                (
+                    campus_id,
+                    "Campus Wellness Desk (Institutional Placeholder)",
+                    "Contact details to be configured by campus administration",
+                    "Placeholder for verified on-campus counselling office & walk-in hours.",
+                    "Campus Care Desk",
+                    0,
+                    now_val,
+                ),
+            ],
+        )
 
 
 def purge_expired_demo_accounts(conn: sqlite3.Connection | None = None) -> int:

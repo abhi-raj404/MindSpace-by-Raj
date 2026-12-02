@@ -18,6 +18,10 @@ const state = {
   studyTimer: null,
   guidedTimer: null,
   chimeMuted: false,
+  settingsSection: "account",
+  annFilter: "all",
+  pendingReg: null,
+  otpTimer: null,
 };
 
 const VIEW_TITLES = {
@@ -29,8 +33,127 @@ const VIEW_TITLES = {
   buddies: "Find a Buddy & Quiet Study Room",
   support: "Counsellors & Urgent Support",
   insights: "Campus Wellness Insights",
+  announcements: "College & Platform Announcements",
+  feedback: "Feedback & Suggestions",
   settings: "Privacy & Settings",
+  "pending-approval": "Pending Approval",
+  "college-admin": "College Admin Console",
+  "platform-admin": "Platform Governance Console",
 };
+
+const PENDING_ALLOWED_VIEWS = new Set(["pending-approval", "reflect", "settings", "feedback"]);
+
+function isPendingStudent(u) {
+  if (!u || u.is_demo || u.role !== "student") return false;
+  const st = u.real_verification_status || u.verification_status;
+  return st === "pending_approval" || st === "rejected";
+}
+
+function isPendingCollegeAdmin(u) {
+  if (!u || u.is_demo || u.role !== "college_admin") return false;
+  const cst = u.real_campus_status || u.campus_status;
+  return cst === "pending_verification" || cst === "rejected" || cst === "suspended";
+}
+
+function isUserPendingApproval(u) {
+  return isPendingStudent(u) || isPendingCollegeAdmin(u);
+}
+
+function applyUserPreferences(prefs) {
+  const p = prefs || {};
+  const themePref = p.theme || "light";
+  const accentPref = p.accent_color || "terracotta";
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const resolvedTheme = themePref === "system" ? (prefersDark ? "dark" : "light") : themePref;
+  document.documentElement.classList.remove("theme-dark-init");
+  document.body.classList.toggle("theme-dark", resolvedTheme === "dark");
+  document.body.dataset.accent = accentPref;
+  document.body.classList.remove("font-small", "font-medium", "font-large");
+  document.body.classList.add(`font-${p.font_size || "medium"}`);
+  document.body.classList.toggle("layout-compact", p.layout_density === "compact");
+  document.body.classList.toggle("high-contrast", Boolean(p.high_contrast));
+  if (p.reduced_motion || p.data_saver) {
+    document.body.classList.add("low-bandwidth");
+  }
+  try {
+    localStorage.setItem("mindspace_theme", themePref);
+    localStorage.setItem("mindspace_accent", accentPref);
+  } catch {}
+}
+
+function updatePasswordStrength(pwd, fillEl, labelEl) {
+  if (!fillEl || !labelEl) return;
+  const v = String(pwd || "");
+  if (!v) {
+    fillEl.style.width = "0%";
+    labelEl.textContent = "";
+    return;
+  }
+  let score = 0;
+  if (v.length >= 6) score += 1;
+  if (v.length >= 10) score += 1;
+  if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score += 1;
+  if (/[0-9]/.test(v)) score += 1;
+  if (/[^A-Za-z0-9]/.test(v)) score += 1;
+  const levels = [
+    ["20%", "#C24136", "Weak — add length & numbers"],
+    ["45%", "#D28B24", "Fair — add uppercase or symbols"],
+    ["70%", "#536E4D", "Good"],
+    ["100%", "#2F5C2A", "Strong"],
+  ];
+  const idx = score <= 1 ? 0 : score === 2 ? 1 : score <= 4 ? 2 : 3;
+  fillEl.style.width = levels[idx][0];
+  fillEl.style.background = levels[idx][1];
+  labelEl.textContent = levels[idx][2];
+}
+
+async function openAnnouncementModal(ann) {
+  if (!ann) return;
+  const badges = [];
+  if (ann.is_pinned) badges.push(`<span class="badge badge-terra">Pinned</span>`);
+  if (ann.priority && ann.priority !== "Normal") {
+    badges.push(`<span class="badge ${ann.priority === "Urgent" ? "badge-warn" : "badge-honey"}">${esc(ann.priority)}</span>`);
+  }
+  if (ann.is_platform_wide) badges.push(`<span class="badge badge-lavender">Platform-Wide</span>`);
+  badges.push(`<span class="badge badge-blue">${esc(ann.category || "Announcement")}</span>`);
+  $("ann-modal-badges").innerHTML = badges.join("");
+  $("ann-modal-title").textContent = ann.title;
+  $("ann-modal-meta").textContent = `Issued by ${ann.campus_name || "Campus Administration"} • ${ann.author_name} • ${ann.created_at}`;
+  $("ann-modal-body").textContent = ann.body;
+  $("announcement-detail-modal").classList.remove("hidden");
+  if (!ann.is_read) {
+    try {
+      await api("/api/announcements/read", "POST", { announcement_id: ann.id });
+      ann.is_read = 1;
+      await loadApp();
+    } catch {
+      // ignore read sync error
+    }
+  }
+}
+
+let pwdConfirmCallback = null;
+function openPasswordConfirmModal({ eyebrow, title, descHtml, submitLabel, requireFinalCheck = false, isDemo = false, danger = false, onVerify }) {
+  pwdConfirmCallback = onVerify;
+  $("pwd-confirm-eyebrow").textContent = eyebrow || "Security Verification";
+  $("pwd-confirm-title").textContent = title || "Confirm your password";
+  $("pwd-confirm-desc").innerHTML = descHtml || "";
+  $("pwd-confirm-input").value = "";
+  $("pwd-confirm-input").required = !isDemo;
+  $("pwd-confirm-input-wrap").classList.toggle("hidden", Boolean(isDemo));
+  $("pwd-confirm-final-check").checked = false;
+  $("pwd-confirm-final-wrap").classList.toggle("hidden", !requireFinalCheck);
+  $("pwd-confirm-error").classList.add("hidden");
+  const btn = $("pwd-confirm-submit-btn");
+  btn.textContent = submitLabel || "Verify & Continue";
+  btn.className = `btn ${danger ? "btn-danger-fill" : "btn-primary"}`;
+  $("password-confirm-modal").classList.remove("hidden");
+  if (!isDemo) $("pwd-confirm-input")?.focus();
+}
+
+const VALID_APP_VIEWS = new Set(Object.keys(VIEW_TITLES));
+let uploadedCoLogoDataUrl = "";
+let uploadedCaLogoDataUrl = "";
 
 const ANON_TOPICS = [
   "Ask Without Judgement",
@@ -294,22 +417,174 @@ function avatarCrest(label, isAnon = false) {
   return `<span class="avatar-crest ${isAnon ? "anon" : ""}" aria-hidden="true">${esc(ch)}</span>`;
 }
 
-function openAuthPortal(mode = "signin") {
-  $("landing-showcase")?.classList.add("hidden");
-  $("auth-portal")?.classList.remove("hidden");
-  if (mode === "register") {
-    $("tab-register")?.click();
-  } else {
-    $("tab-signin")?.click();
-  }
-  window.scrollTo({ top: 0, behavior: document.body.classList.contains("low-bandwidth") ? "auto" : "smooth" });
-  $("auth-username")?.focus();
+function getDefaultDashboardView(data = state.data) {
+  const u = data?.user;
+  if (!data?.demo_explorer && isUserPendingApproval(u)) return "pending-approval";
+  const role = u?.role || "student";
+  if (role === "platform_admin") return "platform-admin";
+  if (role === "college_admin") return "college-admin";
+  return "home";
 }
 
-function openLandingShowcase() {
+function parseCurrentRoute() {
+  const rawPath = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
+  const hashView = (window.location.hash || "").replace(/^#/, "").trim();
+  if (rawPath === "/" && hashView) {
+    if (hashView === "landing") return { kind: "landing" };
+    if (hashView === "login") return { kind: "auth", mode: "signin" };
+    if (hashView === "register") return { kind: "auth", mode: "register" };
+    if (hashView === "onboard-college") return { kind: "auth", mode: "onboard" };
+    if (VALID_APP_VIEWS.has(hashView)) return { kind: "app", view: hashView };
+  }
+  if (rawPath === "/" || rawPath === "/landing") return { kind: "landing" };
+  if (rawPath === "/login") return { kind: "auth", mode: "signin" };
+  if (rawPath === "/register") return { kind: "auth", mode: "register" };
+  if (rawPath === "/onboard-college") return { kind: "auth", mode: "onboard" };
+  const slug = rawPath.slice(1);
+  if (VALID_APP_VIEWS.has(slug)) return { kind: "app", view: slug };
+  return { kind: "landing" };
+}
+
+function urlForRoute(route) {
+  if (route.kind === "landing") return "/";
+  if (route.kind === "auth") {
+    if (route.mode === "register") return "/register";
+    if (route.mode === "onboard") return "/onboard-college";
+    return "/login";
+  }
+  if (route.kind === "app" && VALID_APP_VIEWS.has(route.view)) {
+    return `/${route.view}`;
+  }
+  return "/home";
+}
+
+function syncHistoryUrl(route, mode = "push") {
+  const targetUrl = urlForRoute(route);
+  const currentUrl = window.location.pathname + window.location.hash;
+  if (currentUrl !== targetUrl) {
+    if (mode === "replace") {
+      history.replaceState(route, "", targetUrl);
+    } else if (mode === "push") {
+      history.pushState(route, "", targetUrl);
+    }
+  } else {
+    history.replaceState(route, "", targetUrl);
+  }
+}
+
+function setAuthTab(mode = "signin") {
+  state.authMode = mode;
+  $("tab-signin")?.classList.toggle("active", mode === "signin");
+  $("tab-register")?.classList.toggle("active", mode === "register");
+  $("tab-onboard")?.classList.toggle("active", mode === "onboard");
+  $("signin-form")?.classList.toggle("hidden", mode !== "signin");
+  $("register-form")?.classList.toggle("hidden", mode !== "register");
+  $("verify-otp-panel")?.classList.add("hidden");
+  $("college-onboard-form")?.classList.toggle("hidden", mode !== "onboard");
+  $("auth-demo-footer")?.classList.toggle("hidden", mode === "onboard");
+  $("forgot-panel")?.classList.add("hidden");
+  $("auth-main-panel")?.classList.remove("hidden");
+  $("signin-error")?.classList.add("hidden");
+  $("register-error")?.classList.add("hidden");
+  $("verify-otp-error")?.classList.add("hidden");
+  $("co-error")?.classList.add("hidden");
+}
+
+function openAuthPortal(mode = "signin", { pushHistory = true, preselectCampusId = null } = {}) {
+  $("app-shell")?.classList.add("hidden");
+  $("auth-view")?.classList.remove("hidden");
+  $("landing-showcase")?.classList.add("hidden");
+  $("auth-portal")?.classList.remove("hidden");
+  setAuthTab(mode);
+  if (preselectCampusId && $("reg-campus")) {
+    $("reg-campus").value = String(preselectCampusId);
+    $("reg-campus").dispatchEvent(new Event("change"));
+  }
+  if (pushHistory) {
+    syncHistoryUrl({ kind: "auth", mode }, "push");
+  }
+  window.scrollTo({ top: 0, behavior: document.body.classList.contains("low-bandwidth") ? "auto" : "smooth" });
+  if (mode === "signin") $("signin-identifier")?.focus();
+  else if (mode === "register") $("reg-email")?.focus();
+  else $("co-name")?.focus();
+}
+
+function openLandingShowcase({ pushHistory = true } = {}) {
+  $("app-shell")?.classList.add("hidden");
+  $("auth-view")?.classList.remove("hidden");
   $("auth-portal")?.classList.add("hidden");
   $("landing-showcase")?.classList.remove("hidden");
+
+  const isAuth = Boolean(state.data?.authenticated && state.data?.user);
+  $("landing-guest-actions")?.classList.toggle("hidden", isAuth);
+  $("landing-member-actions")?.classList.toggle("hidden", !isAuth);
+  if (isAuth && $("landing-member-pill")) {
+    const u = state.data.user;
+    $("landing-member-pill").textContent = `${u.display_name} • ${u.campus_name || "MindSpace"}`;
+  }
+  renderLandingCampuses();
+
+  if (pushHistory) {
+    syncHistoryUrl({ kind: "landing" }, "push");
+  }
   window.scrollTo({ top: 0, behavior: document.body.classList.contains("low-bandwidth") ? "auto" : "smooth" });
+}
+
+function renderLandingCampuses() {
+  const grid = $("landing-campus-grid");
+  if (!grid) return;
+  const filterText = ($("landing-campus-filter")?.value || "").trim().toLowerCase();
+  const campuses = (state.data?.campuses || []).filter((c) => {
+    if (!filterText) return true;
+    return (
+      String(c.name || "").toLowerCase().includes(filterText) ||
+      String(c.city || "").toLowerCase().includes(filterText) ||
+      String(c.domain || "").toLowerCase().includes(filterText)
+    );
+  });
+  if (!campuses.length) {
+    grid.innerHTML = `<div class="campus-dir-card"><p class="muted" style="margin:0;">No approved campus matches "${esc(filterText)}" yet. You can submit your college using <strong>Onboard Your College</strong>.</p></div>`;
+    return;
+  }
+  grid.innerHTML = campuses
+    .map((c) => {
+      const initials = String(c.name || "M")
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w.charAt(0).toUpperCase())
+        .join("") || "MS";
+      const logoMarkup = c.logo_url
+        ? `<img class="campus-crest-img" src="${esc(c.logo_url)}" alt="${esc(c.name)} crest" />`
+        : `<div class="campus-crest-fallback" aria-hidden="true">${esc(initials)}</div>`;
+      return `
+        <article class="campus-dir-card">
+          <div>
+            <div class="campus-card-head">
+              ${logoMarkup}
+              <div>
+                <strong style="display:block; color:var(--cocoa-deep); font-size:0.98rem;">${esc(c.name)}</strong>
+                <span class="muted" style="font-size:0.8rem;">${esc(c.city || "India")} &bull; ${esc(c.kind || "Verified Campus")}</span>
+              </div>
+            </div>
+            <p class="muted" style="font-size:0.84rem; margin:10px 0 8px;">${esc(c.description || "Private isolated wellbeing space for verified campus peers.")}</p>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="status-pill status-approved">Verified Campus${c.domain ? ` &bull; @${esc(c.domain)}` : ""}</span>
+            <button type="button" class="btn btn-soft btn-sm landing-join-campus-btn" data-join-campus="${c.id}">Join Space</button>
+          </div>
+        </article>`;
+    })
+    .join("");
+
+  grid.querySelectorAll(".landing-join-campus-btn").forEach((btn) => {
+    btn.onclick = () => {
+      if (state.data?.authenticated) {
+        switchView(getDefaultDashboardView(), { pushHistory: true });
+      } else {
+        openAuthPortal("register", { pushHistory: true, preselectCampusId: btn.dataset.joinCampus });
+      }
+    };
+  });
 }
 
 const $ = (id) => document.getElementById(id);
@@ -346,25 +621,95 @@ function formatClock(totalSeconds) {
   return `${mins}:${secs}`;
 }
 
-function populateAuthOptions(data) {
-  const roleSel = $("auth-role");
-  if (roleSel && data.roles) {
-    const prev = roleSel.value || "student";
-    roleSel.innerHTML = Object.entries(data.roles)
-      .map(([k, label]) => `<option value="${esc(k)}">${esc(label)}</option>`)
-      .join("");
-    roleSel.value = data.roles[prev] ? prev : "student";
+function getRegCampusFiltered(campuses) {
+  const q = ($("reg-campus-search")?.value || "").trim().toLowerCase();
+  if (!q) return campuses;
+  return campuses.filter(
+    (c) =>
+      String(c.name || "").toLowerCase().includes(q) ||
+      String(c.city || "").toLowerCase().includes(q) ||
+      String(c.domain || "").toLowerCase().includes(q)
+  );
+}
+
+function updateRegCampusLabel() {
+  const campusSel = $("reg-campus");
+  const labelEl = $("reg-campus-label");
+  if (!campusSel || !labelEl) return;
+  const val = campusSel.value;
+  if (val === "__new__") {
+    labelEl.textContent = "+ My college isn't listed (Request Verification)...";
+  } else {
+    const picked = (state.data?.campuses || []).find((c) => String(c.id) === String(val));
+    if (picked) {
+      labelEl.textContent = `${picked.name}${picked.city ? ` (${picked.city})` : ""}${picked.status === "pending_verification" ? " — Pending Verification" : ""}`;
+    } else {
+      labelEl.textContent = "Select a college or university...";
+    }
   }
-  const campusSel = $("auth-campus");
+  const isNew = val === "__new__";
+  $("new-campus-fields")?.classList.toggle("hidden", !isNew);
+  if ($("reg-new-campus-name")) {
+    $("reg-new-campus-name").required = state.authMode === "register" && isNew;
+  }
+}
+
+function renderRegCampusDropdownList(campuses) {
+  const campusSel = $("reg-campus");
+  const listEl = $("reg-campus-list");
+  if (!campusSel || !listEl) return;
+  const filtered = getRegCampusFiltered(campuses);
+  const currentVal = campusSel.value;
+  const itemsHtml = filtered
+    .map((c) => {
+      const isPending = c.status === "pending_verification";
+      const isSel = String(c.id) === String(currentVal);
+      return `
+        <button type="button" class="campus-combo-item ${isSel ? "selected" : ""}" data-campus-pick="${c.id}" role="option" aria-selected="${isSel}">
+          <span class="campus-combo-item-text">
+            <span class="campus-combo-item-name">${esc(c.name)}</span>
+            <span class="campus-combo-meta">${esc(c.city || "India")}${c.domain ? ` &bull; @${esc(c.domain)}` : ""}</span>
+          </span>
+          <span class="campus-combo-pill ${isPending ? "pending" : "verified"}">${isPending ? "Pending Verification" : "Verified"}</span>
+        </button>`;
+    })
+    .join("");
+  const newOptHtml = `
+    <button type="button" class="campus-combo-item ${currentVal === "__new__" ? "selected" : ""}" data-campus-pick="__new__" role="option" aria-selected="${currentVal === "__new__"}">
+      <span class="campus-combo-item-text">
+        <span class="campus-combo-item-name">+ My college isn't listed...</span>
+        <span class="campus-combo-meta">Request adding your campus space</span>
+      </span>
+      <span class="campus-combo-pill custom">Request</span>
+    </button>`;
+  listEl.innerHTML =
+    (itemsHtml || `<div class="tiny-note" style="padding:8px 10px; margin:0;">No registered college matches that search.</div>`) + newOptHtml;
+
+  listEl.querySelectorAll("[data-campus-pick]").forEach((btn) => {
+    btn.onclick = () => {
+      campusSel.value = btn.dataset.campusPick;
+      updateRegCampusLabel();
+      $("reg-campus-panel")?.classList.add("hidden");
+      $("reg-campus-trigger")?.setAttribute("aria-expanded", "false");
+    };
+  });
+}
+
+function populateAuthOptions(data) {
+  const campusSel = $("reg-campus");
   if (campusSel && Array.isArray(data.campuses)) {
     const prev = campusSel.value;
     campusSel.innerHTML =
       data.campuses
         .map((c) => `<option value="${c.id}">${esc(c.name)}${c.city ? ` (${esc(c.city)})` : ""}</option>`)
-        .join("") + `<option value="__new__">+ Add your college / university...</option>`;
+        .join("") + `<option value="__new__">+ My college isn't listed (Request Verification)...</option>`;
     if (prev && [...campusSel.options].some((o) => o.value === prev)) {
       campusSel.value = prev;
+    } else if (data.campuses.length) {
+      campusSel.value = String(data.campuses[0].id);
     }
+    updateRegCampusLabel();
+    renderRegCampusDropdownList(data.campuses);
   }
 }
 
@@ -423,14 +768,223 @@ function removeAnonReplyClaim(id) {
 let editContext = null;
 function openEditModal(ctx) {
   editContext = ctx;
-  const hasTitle = ctx.kind === "campus" || ctx.kind === "circle";
-  const isReply = ctx.kind === "campus_reply" || ctx.kind === "circle_reply" || ctx.kind === "anon_reply";
-  $("edit-post-title").textContent = isReply ? "Update your comment" : "Update your message";
+  const hasTitle = Boolean(ctx.hasTitle || ctx.kind === "campus" || ctx.kind === "circle");
+  const hasExtra = Boolean(ctx.hasExtra);
+  const isReply =
+    ctx.isReply ||
+    ctx.kind === "campus_reply" ||
+    ctx.kind === "circle_reply" ||
+    ctx.kind === "anon_reply" ||
+    String(ctx.contentType || "").endsWith("_reply");
+  $("edit-post-title").textContent =
+    ctx.modalTitle || (ctx.kind === "admin_edit" ? `Admin Edit (${ctx.itemLabel || "Content"})` : isReply ? "Update your comment" : "Update your message");
+  $("edit-title-label").textContent = ctx.titleLabel || "Title";
+  $("edit-extra-label").textContent = ctx.extraLabel || "When / Schedule";
+  $("edit-body-label").textContent = ctx.bodyLabel || "Message";
   $("edit-title-wrap").classList.toggle("hidden", !hasTitle);
   $("edit-title-input").required = hasTitle;
   $("edit-title-input").value = ctx.title || "";
+  $("edit-extra-wrap").classList.toggle("hidden", !hasExtra);
+  $("edit-extra-input").required = hasExtra;
+  $("edit-extra-input").value = ctx.extra || "";
   $("edit-body-input").value = ctx.body || "";
   $("edit-post-modal").classList.remove("hidden");
+}
+
+function isAdminUser() {
+  const r = state.data?.user?.role;
+  return r === "college_admin" || r === "platform_admin";
+}
+
+function isPendingMembership() {
+  const u = state.data?.user;
+  if (!u || u.is_demo || u.role !== "student") return false;
+  return u.verification_status === "pending_approval" || u.verification_status === "rejected";
+}
+
+function pendingMembershipBannerHtml() {
+  const u = state.data?.user;
+  let html = "";
+  if (u && !u.is_demo && !u.is_preview && u.email_verified === 0) {
+    html += `
+    <div class="pending-member-banner" role="status" style="margin-bottom:10px;">
+      <div>
+        <strong style="color:#7E561C;">Verify Your Email Address</strong>
+        <p class="muted" style="margin:3px 0 0; font-size:0.84rem;">
+          Enter the 6-digit verification code sent to <strong>${esc(u.email)}</strong> to verify your email.${state.pendingEmailOtp ? ` (Local preview code: <strong>${esc(state.pendingEmailOtp)}</strong>)` : ""}
+        </p>
+      </div>
+      <div class="action-group" style="align-items:center; flex-wrap:wrap;">
+        <input id="banner-email-otp" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="width:116px; padding:6px 10px; font-size:0.86rem;" value="${esc(state.pendingEmailOtp || "")}" />
+        <button class="btn btn-primary btn-sm" data-verify-email-btn type="button">Verify Email</button>
+        <button class="btn btn-outline btn-sm" data-resend-email-btn type="button">Resend Code</button>
+      </div>
+    </div>`;
+  }
+  if (!isPendingMembership()) return html;
+  const rejected = u.verification_status === "rejected";
+  html += `
+    <div class="pending-member-banner" role="status">
+      <div>
+        <strong style="color:${rejected ? "#8A2E27" : "#7E561C"};">
+          ${rejected ? "Campus Join Request Declined" : "Campus Join Request Pending College Admin Approval"}
+        </strong>
+        <p class="muted" style="margin:3px 0 0; font-size:0.84rem;">
+          ${
+            rejected
+              ? `Your join request for ${esc(u.campus_name || "this campus")} was declined. Contact your institution coordinator or switch campuses in Privacy &amp; Settings.`
+              : `Your account is connected to ${esc(u.campus_name || "your campus")} and waiting for College Admin approval to unlock campus posting, replies, circles, and buddy actions. Private Reflection stays open anytime.`
+          }
+        </p>
+      </div>
+      <div class="action-group">
+        <button class="btn btn-lavender btn-sm" data-goto="reflect" type="button">Open Private Reflection</button>
+        <button class="btn btn-outline btn-sm" data-goto="settings" type="button">Privacy &amp; Settings</button>
+      </div>
+    </div>`;
+  return html;
+}
+
+let shieldRetryEl = null;
+function openSafetyShieldModal({ category, message, retryEl } = {}) {
+  shieldRetryEl = retryEl || null;
+  if ($("shield-category-badge")) {
+    $("shield-category-badge").textContent = category || "Explicit or Objectionable Language";
+  }
+  if ($("shield-modal-msg")) {
+    $("shield-modal-msg").textContent =
+      message ||
+      "MindSpace AI Safety Shield blocked explicit, abusive, or harassing language in shared campus spaces.";
+  }
+  const canReflect = Boolean(state.data?.authenticated && state.data?.user);
+  $("shield-reflect-btn")?.classList.toggle("hidden", !canReflect);
+  $("shield-modal")?.classList.remove("hidden");
+}
+
+function clientCheckModeration(text) {
+  const raw = String(text || "").trim().toLowerCase();
+  if (!raw) return null;
+  const norm = raw
+    .replaceAll("0", "o")
+    .replaceAll("1", "i")
+    .replaceAll("3", "e")
+    .replaceAll("4", "a")
+    .replaceAll("5", "s")
+    .replaceAll("@", "a")
+    .replaceAll("$", "s");
+  const collapsed = norm.replace(/[^a-z]+/g, " ");
+  const tight = norm.replace(/[^a-z]+/g, "");
+  const wordRe = /\b(sex|sexual|sexy|porn|porno|pornography|nude|nudes|naked|horny|dick|cock|pussy|boobs|tits|fuck|fucking|fucked|bitch|whore|slut|bastard|asshole|cunt|rape|kill yourself|kys|worthless loser)\b/i;
+  const compactList = ["fuck", "porno", "pornography", "blowjob", "handjob", "rape", "kys", "asshole", "bastard", "whore", "bitch"];
+  const spacedExplicitRe = /\bs[\W_]*e[\W_]*x\b|\bf[\W_]*u[\W_]*c[\W_]*k\b|\bp[\W_]*o[\W_]*r[\W_]*n\b|\bn[\W_]*u[\W_]*d[\W_]*e\b/i;
+  if (wordRe.test(raw) || wordRe.test(collapsed) || spacedExplicitRe.test(norm) || compactList.some((w) => tight.includes(w))) {
+    return {
+      category: "Explicit or Objectionable Language",
+      message:
+        "MindSpace AI Safety Shield prevents explicit, sexual, abusive, or harassing words in shared campus spaces. Please rephrase respectfully—or switch to Private Reflection if you need a strictly private unfiltered space.",
+    };
+  }
+  return null;
+}
+
+function handleActionError(err, retryEl = null) {
+  if (err && err.code === "moderation_blocked") {
+    openSafetyShieldModal({
+      category: err.flaggedCategory || "Community Safety",
+      message: err.message,
+      retryEl,
+    });
+    return;
+  }
+  showToast(err?.message || "Could not complete request.");
+}
+
+const ADMIN_DELETE_PRESETS = [
+  "Community Guidelines Violation",
+  "Harassment, Bullying, or Disrespect",
+  "Explicit or Objectionable Language",
+  "Spam or Off-Topic Content",
+  "Privacy or Personal Info Exposure",
+  "Safety or Misinformation Concern",
+];
+
+let adminDeleteContext = null;
+function openAdminDeleteModal({ contentType, contentId, itemLabel }) {
+  adminDeleteContext = { contentType, contentId, itemLabel };
+  $("admin-delete-eyebrow").textContent = state.data?.user?.role === "platform_admin" ? "Platform Admin Moderation" : "College Admin Moderation";
+  $("admin-delete-title").textContent = `Delete ${itemLabel || "item"} with public reason`;
+  $("admin-delete-reason").value = "";
+  $("admin-delete-error").classList.add("hidden");
+  $("admin-delete-chips").innerHTML = ADMIN_DELETE_PRESETS.map(
+    (p) => `<button type="button" class="chip-toggle" data-adchip="${esc(p)}">${esc(p)}</button>`
+  ).join("");
+  $("admin-delete-chips").querySelectorAll("[data-adchip]").forEach((b) => {
+    b.onclick = () => {
+      $("admin-delete-chips").querySelectorAll(".chip-toggle").forEach((x) => x.classList.remove("selected"));
+      b.classList.add("selected");
+      $("admin-delete-reason").value = b.dataset.adchip;
+      $("admin-delete-error").classList.add("hidden");
+    };
+  });
+  $("admin-delete-modal").classList.remove("hidden");
+}
+
+function renderTombstoneCard(itemLabel, item, badgeLabel = "") {
+  const who = item.deleted_by_role || "Admin";
+  return `
+    <article class="deleted-tombstone">
+      <div class="deleted-tombstone-head">
+        <span>${badgeLabel ? `<span class="badge">${esc(badgeLabel)}</span> ` : ""}${esc(itemLabel)} deleted by ${esc(who)}</span>
+        <span class="tiny-note" style="margin:0;">${esc(item.deleted_at || item.created_at || "")}</span>
+      </div>
+      <div class="deleted-tombstone-reason">
+        <strong>Reason:</strong> ${esc(item.deletion_reason || "Removed by campus moderation")}
+      </div>
+    </article>`;
+}
+
+function renderTombstoneReply(itemLabel, rep) {
+  const who = rep.deleted_by_role || "Admin";
+  return `
+    <div class="reply-item deleted-reply-tombstone">
+      <div class="reply-content">
+        <strong style="color:#8A2E27;">${esc(itemLabel)} deleted by ${esc(who)}</strong>
+        <span class="tiny-note" style="margin-left:6px;">&bull; Reason: ${esc(rep.deletion_reason || "Guidelines violation")}</span>
+      </div>
+    </div>`;
+}
+
+function wireAdminModerationButtons(root) {
+  if (!root || !isAdminUser()) return;
+  root.querySelectorAll("[data-admin-edit]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      openEditModal({
+        kind: "admin_edit",
+        contentType: btn.dataset.adminType,
+        contentId: Number(btn.dataset.adminId),
+        itemLabel: btn.dataset.adminLabel || "Item",
+        hasTitle: btn.dataset.hasTitle === "1",
+        titleLabel: btn.dataset.titleLabel || "Title",
+        hasExtra: btn.dataset.hasExtra === "1",
+        extraLabel: btn.dataset.extraLabel || "When / Availability",
+        bodyLabel: btn.dataset.bodyLabel || "Message",
+        title: btn.dataset.adminTitle || "",
+        extra: btn.dataset.adminExtra || "",
+        body: btn.dataset.adminBody || "",
+      });
+    };
+  });
+  root.querySelectorAll("[data-admin-del]").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      openAdminDeleteModal({
+        contentType: btn.dataset.adminType,
+        contentId: Number(btn.dataset.adminId),
+        itemLabel: btn.dataset.adminLabel || "Item",
+      });
+    };
+  });
 }
 
 let reasonCallback = null;
@@ -503,7 +1057,7 @@ async function openSignInFromPreview() {
     state.activeView = "home";
     state.viewHistory = [];
     await api("/api/auth/logout", "POST", {});
-    await loadApp({ resetView: true });
+    await loadApp({ forceLanding: true });
     openAuthPortal("signin");
   } catch (err) {
     showToast(err.message);
@@ -526,6 +1080,7 @@ async function api(path, method = "GET", body = null) {
   if (!res.ok) {
     const err = new Error(data.error || "Something went wrong. Please try again.");
     err.code = data.code || "";
+    err.flaggedCategory = data.flagged_category || "";
     throw err;
   }
   return data;
@@ -536,8 +1091,8 @@ let bootstrapSeq = 0;
 async function loadApp(arg = false) {
   const opts = typeof arg === "object" && arg !== null ? arg : { openMoodAfter: Boolean(arg), resetView: false };
   const openMoodAfter = Boolean(opts.openMoodAfter);
-  const resetView = Boolean(opts.resetView);
   const targetView = opts.targetView || null;
+  const forceLanding = Boolean(opts.forceLanding);
   const seq = ++bootstrapSeq;
   const data = await api("/api/bootstrap");
   if (seq !== bootstrapSeq) return state.data;
@@ -545,80 +1100,165 @@ async function loadApp(arg = false) {
   populateAuthOptions(data);
   $("notif-popover")?.classList.add("hidden");
 
+  const route = parseCurrentRoute();
+
   if (!data.authenticated || !data.user) {
+    stopRealtimeSync();
     state.activeView = "home";
     state.viewHistory = [];
     document.body.classList.remove("low-bandwidth");
     $("demo-banner")?.classList.add("hidden");
-    $("auth-view").classList.remove("hidden");
-    $("app-shell").classList.add("hidden");
-    if (window.location.hash) {
-      history.replaceState({ view: "auth" }, "", "/");
+    $("preview-banner")?.classList.add("hidden");
+    $("demo-explorer-banner")?.classList.add("hidden");
+    $("nav-college-admin")?.classList.add("hidden");
+    $("nav-platform-admin")?.classList.add("hidden");
+    if (!forceLanding && route.kind === "auth") {
+      openAuthPortal(route.mode || "signin", { pushHistory: false });
+      syncHistoryUrl({ kind: "auth", mode: route.mode || "signin" }, "replace");
+    } else if (!forceLanding && route.kind === "app") {
+      openAuthPortal("signin", { pushHistory: false });
+      syncHistoryUrl({ kind: "auth", mode: "signin" }, "replace");
+    } else {
+      openLandingShowcase({ pushHistory: false });
+      syncHistoryUrl({ kind: "landing" }, forceLanding ? "push" : "replace");
     }
     return data;
   }
 
-  $("auth-view").classList.add("hidden");
-  $("app-shell").classList.remove("hidden");
-  const isLowBw = Boolean(data.user.low_bandwidth);
+  // Authenticated state: toggle role consoles, campus metadata, banners, preferences
+  const user = data.user;
+  const isLowBw = Boolean(user.low_bandwidth);
   document.body.classList.toggle("low-bandwidth", isLowBw);
+  applyUserPreferences(data.user_preferences || {});
+  const unreadAnn = Number(data.unread_announcements_count || 0);
+  if ($("nav-ann-badge")) {
+    $("nav-ann-badge").textContent = String(unreadAnn);
+    $("nav-ann-badge").classList.toggle("hidden", unreadAnn <= 0);
+  }
   if ($("demo-banner")) {
-    const isDemo = Boolean(data.user.is_demo && !isPreviewMode());
+    const isDemo = Boolean(user.is_demo && !isPreviewMode());
     $("demo-banner").classList.toggle("hidden", !isDemo);
-    $("preview-banner").classList.toggle("hidden", !isPreviewMode());
+    $("preview-banner")?.classList.toggle("hidden", !isPreviewMode());
     if (isDemo && $("demo-expiry-text")) {
-      const hrs = data.user.demo_hours_left || 24;
+      const hrs = user.demo_hours_left || 24;
       $("demo-expiry-text").textContent = `${hrs} ${hrs === 1 ? "hour" : "hours"} remaining`;
     }
   }
-  $("topbar-user").textContent = isPreviewMode()
-    ? `Browsing MindSpace Preview • ${data.user.campus_name || "Your Campus"}`
-    : `Signed in as ${data.user.display_name} • ${data.user.campus_name || "Your Campus"}`;
-  if ($("sidebar-campus-name")) {
-    $("sidebar-campus-name").textContent = data.user.campus_name || "Your Campus Space";
-  }
-  if ($("sidebar-role-label")) {
-    $("sidebar-role-label").textContent = data.user.role_label || "Student";
-  }
-  updateNotificationsUI();
-
-  // Always default to Home Dashboard when explicitly entering from auth/demo/preview unless targetView is requested
-  const hashView = window.location.hash.replace("#", "");
-  const initialView = targetView && VIEW_TITLES[targetView]
-    ? targetView
-    : resetView
-    ? "home"
-    : VIEW_TITLES[hashView]
-    ? hashView
-    : state.activeView || "home";
-  if (resetView || targetView || !history.state || history.state.view === "auth") {
-    state.viewHistory = [];
-    history.replaceState({ view: "home", guard: true }, "", "#home");
-    history.pushState({ view: "home" }, "", "#home");
-    if (initialView !== "home") {
-      state.viewHistory.push("home");
-      history.pushState({ view: initialView }, "", `#${initialView}`);
+  const inDemoExplorer = Boolean(data.demo_explorer);
+  if ($("demo-explorer-banner")) {
+    $("demo-explorer-banner").classList.toggle("hidden", !inDemoExplorer);
+    if (inDemoExplorer) {
+      const isNowApproved = !isUserPendingApproval(user);
+      $("demo-explorer-title").textContent = isNowApproved
+        ? `🎉 ${user.real_campus_name || "Your campus"} approved your access!`
+        : "Exploring Demo College (Read-Only Sample)";
+      $("demo-explorer-sub").textContent = isNowApproved
+        ? "You can finish what you're doing here or enter your real college anytime."
+        : `Fictional sample community while your request for ${user.real_campus_name || "your college"} is pending.`;
+      $("demo-explorer-enter-real")?.classList.toggle("hidden", !isNowApproved);
+      $("demo-explorer-exit")?.classList.toggle("hidden", isNowApproved);
     }
   }
-  switchView(initialView, { pushHistory: false });
+  $("topbar-user").textContent = isPreviewMode()
+    ? `Browsing MindSpace Preview • ${user.campus_name || "Your Campus"}`
+    : `Signed in as ${user.display_name} • ${user.campus_name || "Your Campus"}`;
+  if ($("sidebar-campus-name")) {
+    $("sidebar-campus-name").textContent = user.campus_name || "Your Campus Space";
+  }
+  if ($("sidebar-role-label")) {
+    const vText =
+      user.campus_status === "pending_verification"
+        ? " • Pending Verification"
+        : user.verification_status === "pending_approval"
+        ? " • Join Request Pending"
+        : user.verification_status === "rejected"
+        ? " • Join Declined"
+        : user.verification_status === "role_pending_approval"
+        ? " • Role Pending Approval"
+        : "";
+    $("sidebar-role-label").textContent = `${user.role_label || "Student"}${vText}`;
+  }
+  const logoEl = $("sidebar-campus-logo");
+  if (logoEl) {
+    if (user.campus_logo_url) {
+      logoEl.src = user.campus_logo_url;
+      logoEl.alt = `${user.campus_name || "Campus"} logo`;
+      logoEl.classList.remove("hidden");
+    } else {
+      logoEl.classList.add("hidden");
+    }
+  }
+  const effectiveNavRole = data.demo_explorer ? "student" : (user.role || "student");
+  document.querySelectorAll(".nav-item[data-role-nav]").forEach((btn) => {
+    const allowed = (btn.dataset.roleNav || "").split(",").map((s) => s.trim());
+    btn.classList.toggle("hidden", !allowed.includes(effectiveNavRole));
+  });
+  $("nav-college-admin")?.classList.toggle("hidden", user.role !== "college_admin" || Boolean(data.demo_explorer) || isPendingCollegeAdmin(user));
+  $("nav-platform-admin")?.classList.toggle("hidden", user.role !== "platform_admin");
+  updateNotificationsUI();
+  initRealtimeSync(data.sync_sig);
+  checkApprovalWelcome(data);
 
-  if (!data.user.onboarding_done) {
+  // Route Decision:
+  // - Returning to "/" while signed in cleanly shows the Landing Page with "Go to Dashboard" & "Sign Out"
+  // - Login/register submission navigates straight to targetView / default dashboard via pushHistory
+  if (forceLanding || (!targetView && !opts.resetView && route.kind === "landing")) {
+    openLandingShowcase({ pushHistory: forceLanding });
+    return data;
+  }
+
+  let initialView = targetView && VALID_APP_VIEWS.has(targetView)
+    ? targetView
+    : opts.resetView || route.kind === "auth"
+    ? getDefaultDashboardView(data)
+    : route.kind === "app" && VALID_APP_VIEWS.has(route.view)
+    ? route.view
+    : getDefaultDashboardView(data);
+
+  if (initialView === "college-admin" && user.role !== "college_admin") {
+    initialView = getDefaultDashboardView(data);
+  }
+  if (initialView === "platform-admin" && user.role !== "platform_admin") {
+    initialView = getDefaultDashboardView(data);
+  }
+
+  const pushNav = Boolean(opts.pushRoute);
+  const preserveScroll = !targetView && !opts.resetView && !forceLanding && !pushNav;
+  switchView(initialView, { pushHistory: pushNav, preserveScroll });
+  if (!pushNav) {
+    syncHistoryUrl({ kind: "app", view: initialView }, "replace");
+  }
+
+  if (!user.onboarding_done && user.role === "student") {
     openOnboardingModal();
   } else if (
     !isPreviewMode() &&
+    user.role === "student" &&
     (openMoodAfter ||
-      (data.user.mood_popup_enabled && !sessionStorage.getItem("mindspace_mood_seen")))
+      (user.mood_popup_enabled && !sessionStorage.getItem("mindspace_mood_seen")))
   ) {
     openMoodModal();
   }
   return data;
 }
 
-function switchView(view, { pushHistory = true } = {}) {
-  if (!VIEW_TITLES[view]) view = "home";
-  if (pushHistory && view !== state.activeView) {
-    state.viewHistory.push(state.activeView);
-    history.pushState({ view }, "", `#${view}`);
+function switchView(view, { pushHistory = true, preserveScroll = false } = {}) {
+  const user = state.data?.user;
+  if (!VALID_APP_VIEWS.has(view)) view = getDefaultDashboardView();
+  if (!state.data?.demo_explorer && isUserPendingApproval(user) && !PENDING_ALLOWED_VIEWS.has(view)) {
+    view = "pending-approval";
+  }
+  if (view === "college-admin" && user?.role !== "college_admin") view = getDefaultDashboardView();
+  if (view === "platform-admin" && user?.role !== "platform_admin") view = getDefaultDashboardView();
+
+  const savedScrollY = window.scrollY;
+  const isSameVisibleView = view === state.activeView && !$("app-shell")?.classList.contains("hidden");
+
+  $("auth-view")?.classList.add("hidden");
+  $("app-shell")?.classList.remove("hidden");
+
+  if (pushHistory) {
+    syncHistoryUrl({ kind: "app", view }, "push");
   }
   state.activeView = view;
   const shell = $("app-shell");
@@ -627,11 +1267,16 @@ function switchView(view, { pushHistory = true } = {}) {
     b.classList.toggle("active", b.dataset.view === view);
   });
   document.querySelectorAll(".view").forEach((s) => s.classList.add("hidden"));
-  $(`view-${view}`).classList.remove("hidden");
+  $(`view-${view}`)?.classList.remove("hidden");
   $("topbar-title").textContent = VIEW_TITLES[view] || "MindSpace";
-  $("sidebar").classList.remove("open");
+  $("sidebar")?.classList.remove("open");
   renderActiveView();
-  window.scrollTo(0, 0);
+  if (preserveScroll || isSameVisibleView) {
+    window.scrollTo(0, savedScrollY);
+    requestAnimationFrame(() => window.scrollTo(0, savedScrollY));
+  } else {
+    window.scrollTo(0, 0);
+  }
 }
 
 function renderActiveView() {
@@ -649,7 +1294,12 @@ function renderActiveView() {
     buddies: renderBuddies,
     support: renderSupport,
     insights: renderInsights,
+    announcements: renderAnnouncements,
+    feedback: renderFeedback,
     settings: renderSettings,
+    "pending-approval": renderPendingApproval,
+    "college-admin": renderCollegeAdmin,
+    "platform-admin": renderPlatformAdmin,
   };
   handlers[state.activeView]?.();
 }
@@ -660,8 +1310,11 @@ function renderHome() {
     clearInterval(state.guidedTimer);
     state.guidedTimer = null;
   }
-  const { user, latest_mood, recommendations, campus_posts, circles, challenges, reflections } = state.data;
+  const { user, latest_mood, latest_note, recommendations, campus_posts, circles, challenges, campus_announcements, campus_events, campus_info } = state.data;
   const joinedCircles = circles.filter((c) => c.joined);
+  const anns = campus_announcements || [];
+  const evs = campus_events || [];
+  const noteEcho = recommendations?.note_echo || latest_note || "";
   const ex = recommendations.exercise;
   const exerciseHtml = !ex
     ? ""
@@ -713,7 +1366,7 @@ function renderHome() {
   const recCards = (recommendations.cards || [])
     .map(
       (c) => `
-      <div class="${tabCardTones[c.target_tab] || "card"} card-hover">
+      <div class="${tabCardTones[c.target_tab] || "card"} card-hover clickable-card" data-card-goto="${esc(c.target_tab)}" tabindex="0" role="link">
         <div class="card-ico-head">
           <span class="card-ico-pill" aria-hidden="true">${recIcons[c.target_tab] || recIcons.reflect}</span>
           <h3 style="font-size:1.03rem; margin:0;">${esc(c.title)}</h3>
@@ -734,7 +1387,52 @@ function renderHome() {
     ? { heroCls: "tone-lavender", badgeCls: "badge-lavender" }
     : { heroCls: "tone-terra", badgeCls: "badge-terra" };
 
+  const unreadCount = anns.filter((a) => !a.is_read).length;
+  const topAnnouncementsHtml = `
+    <section class="home-announcements-band" aria-label="College Announcements">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="badge badge-blue">College Announcements</span>
+          ${unreadCount > 0 ? `<span class="badge badge-warn">${unreadCount} Unread</span>` : `<span class="badge badge-sage">All Caught Up</span>`}
+          <span class="tiny-note" style="margin:0;">${esc(campus_info?.name || user.campus_name)}</span>
+        </div>
+        <div class="action-group">
+          ${unreadCount > 0 ? `<button id="home-mark-all-ann" class="btn btn-ghost btn-sm" type="button">Mark All Read</button>` : ""}
+          <button class="btn btn-outline btn-sm" data-goto="announcements" type="button">See All Announcements (${anns.length})</button>
+        </div>
+      </div>
+      ${
+        anns.length
+          ? `<div class="ann-strip-grid">
+              ${anns
+                .slice(0, 3)
+                .map(
+                  (a) => `
+                  <article class="ann-card ${a.priority === "Urgent" ? "ann-urgent" : a.priority === "Important" ? "ann-important" : ""}" data-open-ann="${a.id}" tabindex="0" role="button">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+                      <div class="action-group" style="gap:4px;">
+                        ${!a.is_read ? `<span class="ann-unread-dot" title="Unread"></span>` : ""}
+                        ${a.is_pinned ? `<span class="badge badge-terra">Pinned</span>` : ""}
+                        ${a.priority && a.priority !== "Normal" ? `<span class="badge ${a.priority === "Urgent" ? "badge-warn" : "badge-honey"}">${esc(a.priority)}</span>` : ""}
+                        ${a.is_platform_wide ? `<span class="badge badge-lavender">Platform</span>` : `<span class="badge">${esc(a.category || "Notice")}</span>`}
+                      </div>
+                      <span class="tiny-note" style="margin:0;">${esc(a.created_at)}</span>
+                    </div>
+                    <strong style="display:block; margin-bottom:4px; font-size:0.96rem;">${esc(a.title)}</strong>
+                    <p class="muted" style="font-size:0.84rem; margin:0 0 6px;">${esc(a.body.length > 110 ? a.body.slice(0, 110) + "..." : a.body)}</p>
+                    <span class="tiny-note" style="margin:0; font-weight:600;">${esc(a.campus_name || campus_info?.name || "Campus")} &bull; Open &rarr;</span>
+                  </article>`
+                )
+                .join("")}
+            </div>`
+          : `<p class="muted" style="margin:8px 0 0; font-size:0.86rem;">No official announcements posted yet for ${esc(campus_info?.name || user.campus_name)}.</p>`
+      }
+    </section>
+  `;
+
   $("view-home").innerHTML = `
+    ${pendingMembershipBannerHtml()}
+    ${topAnnouncementsHtml}
     <div class="page-hero-scene ${moodTone.heroCls}">
       <div class="scene-row" style="align-items:flex-start;">
         <div class="scene-copy">
@@ -742,6 +1440,7 @@ function renderHome() {
           <h2 style="margin-top:8px;">Welcome back, ${esc(user.display_name)}.</h2>
           <p class="muted" style="margin-bottom:3px;"><strong>${esc(recommendations.headline)}</strong></p>
           <p class="muted" style="margin-bottom:0;">${esc(recommendations.summary)}</p>
+          ${noteEcho ? `<div class="home-note-chip"><strong>Today's Note:</strong> &ldquo;${esc(noteEcho)}&rdquo; <span class="badge badge-lavender">Personalized</span></div>` : ""}
         </div>
         <div style="display:flex; align-items:center; gap:12px;">
           <div class="scene-svg-stage" style="width:82px; height:82px;" aria-hidden="true">${moodFaceSvg}</div>
@@ -751,11 +1450,11 @@ function renderHome() {
       ${exerciseHtml}
     </div>
 
-    <h3 style="margin-bottom:12px;">Suggested for You Right Now <span class="badge badge-lavender">Supportive, not diagnostic</span></h3>
+    <h3 style="margin-bottom:12px;">Suggested for You Right Now <span class="badge badge-lavender">${noteEcho ? "Tailored to your mood & note" : "Supportive, not diagnostic"}</span></h3>
     <div class="grid-3" style="margin-bottom:22px;">${recCards}</div>
 
     <div class="grid-2">
-      <div class="card-rose card-hover">
+      <div class="card-rose card-hover clickable-card" data-card-goto="anonymous" tabindex="0" role="link">
         <div class="card-ico-head">
           <span class="card-ico-pill" aria-hidden="true">${recIcons.anonymous}</span>
           <div>
@@ -767,7 +1466,7 @@ function renderHome() {
         <button class="btn btn-primary btn-sm" data-goto="anonymous" type="button">Enter Anonymous Space</button>
       </div>
 
-      <div class="card-lavender card-hover">
+      <div class="card-lavender card-hover clickable-card" data-card-goto="reflect" tabindex="0" role="link">
         <div class="card-ico-head">
           <span class="card-ico-pill" aria-hidden="true">${recIcons.reflect}</span>
           <div>
@@ -775,17 +1474,17 @@ function renderHome() {
             <h3 style="margin:0;">Private Reflection</h3>
           </div>
         </div>
-        <p class="muted">${reflections.length} private ${reflections.length === 1 ? "entry" : "entries"} saved to your account—visible only to you.</p>
+        <p class="muted">${(state.data.reflections || []).length} private ${(state.data.reflections || []).length === 1 ? "entry" : "entries"} saved to your account—visible only to you.</p>
         <button class="btn btn-lavender btn-sm" data-goto="reflect" type="button">Open Private Reflection</button>
       </div>
 
-      <div class="card-sage card-hover">
+      <div class="card-sage card-hover clickable-card" data-card-goto="campus" tabindex="0" role="link">
         <div class="card-ico-head">
           <span class="card-ico-pill" aria-hidden="true">${recIcons.campus}</span>
           <h3 style="margin:0;">Latest in Campus Community</h3>
         </div>
         ${
-          campus_posts.slice(0, 2).map((p) => `
+          campus_posts.filter((p) => !p.deleted_by_admin).slice(0, 2).map((p) => `
             <div style="padding:7px 0; border-bottom:1px solid var(--sage-border);">
               <div style="font-weight:600; font-size:0.91rem;">${esc(p.title)}</div>
               <div class="muted" style="font-size:0.79rem;">${esc(p.circle)} &bull; by ${esc(p.author_display)}</div>
@@ -794,13 +1493,13 @@ function renderHome() {
         <button class="btn btn-sage btn-sm" style="margin-top:12px;" data-goto="campus" type="button">View Campus Community</button>
       </div>
 
-      <div class="card-honey card-hover">
+      <div class="card-honey card-hover clickable-card" data-card-goto="circles" tabindex="0" role="link">
         <div class="card-ico-head">
           <span class="card-ico-pill" aria-hidden="true">${recIcons.buddies}</span>
           <h3 style="margin:0;">Interest Circles &amp; Activities</h3>
         </div>
         <p class="muted" style="margin-bottom:6px;">Joined: ${joinedCircles.map((c) => esc(c.name)).join(", ") || "None yet"}.</p>
-        <p class="muted">Next activity: <strong>${esc(challenges[0]?.title || "Campus Photo Walk")}</strong> (${esc(challenges[0]?.when_text || "This week")})</p>
+        <p class="muted">Next activity: <strong>${esc(challenges.find((c) => !c.deleted_by_admin)?.title || "Campus Photo Walk")}</strong> (${esc(challenges.find((c) => !c.deleted_by_admin)?.when_text || "This week")})</p>
         <div class="action-group">
           <button class="btn btn-honey btn-sm" data-goto="circles" type="button">Interest Circles</button>
           <button class="btn btn-outline btn-sm" data-goto="buddies" type="button">Find a Buddy</button>
@@ -808,9 +1507,71 @@ function renderHome() {
         </div>
       </div>
     </div>
+
+    ${
+      campus_info || evs.length
+        ? `<div class="split-main" style="margin-top:20px;">
+            <div class="stack">
+              ${
+                campus_info && campus_info.status === "pending_verification"
+                  ? `<div class="info-pill-box"><strong>Institution Status: Pending Verification</strong> — ${esc(campus_info.name)} is awaiting Platform Admin review. Your workspace stays isolated inside this college.</div>`
+                  : `<div class="card-blue">
+                      <span class="badge badge-blue">Campus Care Desk</span>
+                      <h3 style="margin:8px 0 4px;">${esc(campus_info?.name || user.campus_name)}</h3>
+                      <p class="muted" style="margin:0; font-size:0.86rem;">
+                        ${esc(campus_info?.support_email || "Student Wellness Office")} &bull; ${esc(campus_info?.support_hours || "Mon-Fri 10 AM - 5 PM")}
+                      </p>
+                      <div class="action-group" style="margin-top:10px;">
+                        <button class="btn btn-soft btn-sm" data-goto="feedback" type="button">Send Feedback</button>
+                        <button class="btn btn-outline btn-sm" data-goto="support" type="button">Support Directory</button>
+                      </div>
+                    </div>`
+              }
+            </div>
+
+            <div class="card-honey">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+                <h3 style="margin:0;">Upcoming Campus Events</h3>
+                <button class="btn btn-outline btn-sm" data-goto="buddies" type="button">All Activities</button>
+              </div>
+              <div class="stack">
+                ${
+                  evs.length
+                    ? evs.slice(0, 3).map((ev) => `
+                        <div class="event-card">
+                          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                            <span class="badge badge-honey">${esc(ev.category)}</span>
+                            <span class="tiny-note" style="margin:0;">${esc(ev.event_date)}</span>
+                          </div>
+                          <strong style="display:block; margin-bottom:2px;">${esc(ev.title)}</strong>
+                          <div class="muted" style="font-size:0.82rem; margin-bottom:6px;">${esc(ev.location)}</div>
+                          <p class="muted" style="font-size:0.85rem; margin-bottom:8px;">${esc(ev.description)}</p>
+                          <button type="button" class="btn ${ev.my_rsvp ? "btn-primary" : "btn-soft"} btn-sm home-rsvp-btn" data-rsvp-event="${ev.id}">
+                            ${ev.my_rsvp ? "Going &#10003;" : "RSVP Going"} (${ev.rsvp_count || 0})
+                          </button>
+                        </div>`).join("")
+                    : `<p class="muted" style="margin:0;">No campus events scheduled yet.</p>`
+                }
+              </div>
+            </div>
+          </div>`
+        : ""
+    }
   `;
 
   $("home-change-mood").onclick = openMoodModal;
+  $("home-mark-all-ann")?.addEventListener("click", async () => {
+    await api("/api/announcements/read", "POST", { mark_all: true });
+    showToast("All announcements marked as read.");
+    await loadApp();
+  });
+  $("view-home").querySelectorAll("[data-open-ann]").forEach((card) => {
+    card.onclick = () => {
+      const aid = Number(card.dataset.openAnn);
+      const ann = (state.data?.campus_announcements || []).find((x) => Number(x.id) === aid);
+      openAnnouncementModal(ann);
+    };
+  });
   $("guided-steps-list")?.querySelectorAll(".grounding-item").forEach((li) => {
     li.onclick = () => {
       const done = li.classList.toggle("grounding-done");
@@ -881,8 +1642,32 @@ function renderHome() {
       }, 4200);
     };
   }
-  $("view-home").querySelectorAll("[data-goto]").forEach((btn) => {
-    btn.onclick = () => switchView(btn.dataset.goto);
+  $("view-home").querySelectorAll("[data-card-goto]").forEach((card) => {
+    card.onclick = (e) => {
+      if (e.target instanceof Element && e.target.closest("button, a, input, select, textarea")) return;
+      switchView(card.dataset.cardGoto);
+    };
+    card.onkeydown = (e) => {
+      if ((e.key === "Enter" || e.key === " ") && !(e.target instanceof Element && e.target.closest("button, a"))) {
+        e.preventDefault();
+        switchView(card.dataset.cardGoto);
+      }
+    };
+  });
+  $("view-home").querySelectorAll("[data-rsvp-event]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (isPreviewMode()) {
+        showPreviewActionPrompt();
+        return;
+      }
+      try {
+        const res = await api("/api/events/rsvp", "POST", { event_id: Number(btn.dataset.rsvpEvent) });
+        showToast(res.my_rsvp ? "RSVP saved for this campus event." : "RSVP removed.");
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
   });
 }
 
@@ -904,18 +1689,57 @@ function renderCampus() {
   const postsHtml = filtered.length
     ? filtered
         .map((p) => {
+          const repliesHtml = (p.replies || [])
+            .map((r) => {
+              if (r.deleted_by_admin) return renderTombstoneReply("Comment", r);
+              const rAdminBtns = isAdminUser()
+                ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px; font-size:0.73rem;" data-admin-edit data-admin-type="campus_reply" data-admin-id="${r.id}" data-admin-label="Comment" data-has-title="0" data-body-label="Comment" data-admin-body="${esc(r.body)}">Edit</button>
+                   <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#9E3B33;" data-admin-del data-admin-type="campus_reply" data-admin-id="${r.id}" data-admin-label="Comment">Delete</button>`
+                : "";
+              return `
+            <div class="reply-item">
+              <div class="reply-content"><strong>${r.is_mine ? "You" : esc(r.author_display)}:</strong> ${esc(r.body)}${r.edited_by_admin ? ` <span class="tiny-note">(Edited by Admin)</span>` : ""}</div>
+              <div class="action-group" style="gap:4px;">
+                ${rAdminBtns}
+                ${r.is_mine ? `
+                  <div class="more-wrap">
+                    <button class="more-btn" data-more-btn type="button" aria-label="Comment options">&#8943;</button>
+                    <div class="more-menu hidden">
+                      <button type="button" data-edit-creply="${p.id}:${r.id}">Edit Comment</button>
+                      <button type="button" class="danger" data-del-creply="${r.id}">Delete Comment</button>
+                    </div>
+                  </div>` : ""}
+              </div>
+            </div>`;
+            })
+            .join("");
+
+          if (p.deleted_by_admin) {
+            return `
+              ${renderTombstoneCard("Post", p, p.circle)}
+              ${repliesHtml ? `<div class="reply-list" style="margin-top:-6px; margin-bottom:10px;">${repliesHtml}</div>` : ""}`;
+          }
+
           const isMine = Boolean(p.is_mine);
           const myReacts = new Set(p.my_reactions || []);
           const authorLabel = isMine ? `<span class="badge badge-you">You</span>` : `<span class="author-chip">${avatarCrest(p.author_display)}<strong>${esc(p.author_display)}</strong></span>`;
+          const adminBtns = isAdminUser()
+            ? `<button class="btn btn-outline btn-sm" data-admin-edit data-admin-type="campus_post" data-admin-id="${p.id}" data-admin-label="Campus Post" data-has-title="1" data-title-label="Title" data-body-label="Details" data-admin-title="${esc(p.title)}" data-admin-body="${esc(p.body)}" type="button">Admin Edit</button>
+               <button class="btn btn-terra-outline btn-sm" data-admin-del data-admin-type="campus_post" data-admin-id="${p.id}" data-admin-label="Post" type="button">Delete</button>`
+            : "";
           const topRight = isMine
-            ? `<div class="more-wrap">
-                 <button class="more-btn" data-more-btn type="button" aria-label="Post options">&#8943;</button>
-                 <div class="more-menu hidden">
-                   <button type="button" data-edit-campus="${p.id}">Edit Post</button>
-                   <button type="button" class="danger" data-del-campus="${p.id}">Delete Post</button>
+            ? `<div class="action-group">
+                 ${adminBtns}
+                 <div class="more-wrap">
+                   <button class="more-btn" data-more-btn type="button" aria-label="Post options">&#8943;</button>
+                   <div class="more-menu hidden">
+                     <button type="button" data-edit-campus="${p.id}">Edit Post</button>
+                     <button type="button" class="danger" data-del-campus="${p.id}">Delete Post</button>
+                   </div>
                  </div>
                </div>`
             : `<div class="action-group">
+                 ${adminBtns}
                  <button class="btn btn-ghost btn-sm" data-block="${esc(p.author_display)}" type="button">Block</button>
                  <button class="btn btn-ghost btn-sm" data-report-post="${p.id}" type="button">Report</button>
                </div>`;
@@ -936,25 +1760,14 @@ function renderCampus() {
           return `
       <article class="post-card ${isMine ? "is-mine" : ""}">
         <div class="post-meta">
-          <span><span class="badge">${esc(p.circle)}</span> &nbsp;${authorLabel} &bull; ${esc(p.created_at)}</span>
+          <span><span class="badge">${esc(p.circle)}</span> &nbsp;${authorLabel} &bull; ${esc(p.created_at)}${p.edited_by_admin ? ` &bull; <em>Edited by Admin</em>` : ""}</span>
           ${topRight}
         </div>
         <div class="post-title">${esc(p.title)}</div>
         <div class="post-body">${esc(p.body)}</div>
         <div class="post-actions">${reactionsHtml}</div>
         <div class="reply-list">
-          ${(p.replies || []).map((r) => `
-            <div class="reply-item">
-              <div class="reply-content"><strong>${r.is_mine ? "You" : esc(r.author_display)}:</strong> ${esc(r.body)}</div>
-              ${r.is_mine ? `
-                <div class="more-wrap">
-                  <button class="more-btn" data-more-btn type="button" aria-label="Comment options">&#8943;</button>
-                  <div class="more-menu hidden">
-                    <button type="button" data-edit-creply="${p.id}:${r.id}">Edit Comment</button>
-                    <button type="button" class="danger" data-del-creply="${r.id}">Delete Comment</button>
-                  </div>
-                </div>` : ""}
-            </div>`).join("")}
+          ${repliesHtml}
           <form class="reply-form" data-reply-post="${p.id}">
             <input type="text" placeholder="Write a kind comment..." required maxlength="400" />
             <button class="btn btn-outline btn-sm" type="submit">Comment</button>
@@ -966,6 +1779,7 @@ function renderCampus() {
     : `<div class="card"><p class="muted">No posts in this category yet. Start a welcoming conversation!</p></div>`;
 
   $("view-campus").innerHTML = `
+    ${pendingMembershipBannerHtml()}
     <div class="page-hero-scene tone-sage">
       <div class="scene-row">
         <div class="scene-copy">
@@ -1033,21 +1847,29 @@ function renderCampus() {
 
   $("campus-post-form").onsubmit = async (e) => {
     e.preventDefault();
+    const title = $("cp-title").value;
+    const body = $("cp-body").value;
+    const pre = clientCheckModeration(`${title} ${body}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("cp-body") });
+      return;
+    }
     try {
       const res = await api("/api/campus-posts", "POST", {
         circle: $("cp-cat").value,
-        title: $("cp-title").value,
-        body: $("cp-body").value,
+        title,
+        body,
       });
       if (res.show_helpline_nudge) showHelplineNudge();
       showToast("Posted to Campus Community.");
       await loadApp();
     } catch (err) {
-      showToast(err.message);
+      handleActionError(err, $("cp-body"));
     }
   };
 
   wireThreeDotMenus($("view-campus"));
+  wireAdminModerationButtons($("view-campus"));
 
   $("view-campus").querySelectorAll("[data-edit-campus]").forEach((b) => {
     b.onclick = () => {
@@ -1096,6 +1918,11 @@ function renderCampus() {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const input = form.querySelector("input");
+      const pre = clientCheckModeration(input.value);
+      if (pre) {
+        openSafetyShieldModal({ ...pre, retryEl: input });
+        return;
+      }
       try {
         const res = await api("/api/campus-posts/reply", "POST", {
           post_id: Number(form.dataset.replyPost),
@@ -1104,7 +1931,7 @@ function renderCampus() {
         if (res.show_helpline_nudge) showHelplineNudge();
         await loadApp();
       } catch (err) {
-        showToast(err.message);
+        handleActionError(err, input);
       }
     };
   });
@@ -1165,20 +1992,59 @@ function renderAnonymous() {
     }
     return visible
       .map((m) => {
+        const repliesHtml = (m.replies || []).map((r) => {
+          if (r.deleted_by_admin) return renderTombstoneReply("Anonymous reply", r);
+          const isMyRep = Boolean(replyClaims[String(r.id)]);
+          const repAuthor = isMyRep ? `<span class="badge badge-you">You</span> <span class="muted">(${esc(r.alias)})</span>` : `<strong>${esc(r.alias)}:</strong>`;
+          const repAdminBtns = isAdminUser()
+            ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px; font-size:0.73rem;" data-admin-edit data-admin-type="anonymous_reply" data-admin-id="${r.id}" data-admin-label="Anonymous Reply" data-has-title="0" data-body-label="Reply" data-admin-body="${esc(r.body)}">Edit</button>
+               <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#9E3B33;" data-admin-del data-admin-type="anonymous_reply" data-admin-id="${r.id}" data-admin-label="Anonymous reply">Delete</button>`
+            : "";
+          return `
+            <div class="reply-item">
+              <div class="reply-content">${repAuthor} ${esc(r.body)}${r.edited_by_admin ? ` <span class="tiny-note">(Edited by Admin)</span>` : ""}</div>
+              <div class="action-group" style="gap:4px;">
+                ${repAdminBtns}
+                ${isMyRep ? `
+                  <div class="more-wrap">
+                    <button class="more-btn" data-more-btn type="button" aria-label="Reply options">&#8943;</button>
+                    <div class="more-menu hidden">
+                      <button type="button" data-edit-anon-reply="${m.id}:${r.id}">Edit Reply</button>
+                      <button type="button" class="danger" data-del-anon-reply="${r.id}">Delete Reply</button>
+                    </div>
+                  </div>` : ""}
+              </div>
+            </div>`;
+        }).join("");
+
+        if (m.deleted_by_admin) {
+          return `
+            ${renderTombstoneCard("Anonymous message", m, m.topic)}
+            ${repliesHtml ? `<div class="reply-list" style="margin-top:-6px; margin-bottom:10px;">${repliesHtml}</div>` : ""}`;
+        }
+
         const claimToken = claims[String(m.id)] || "";
         const isMine = Boolean(claimToken);
         const authorBadge = isMine
           ? `<span class="badge badge-you">You</span> <span class="muted" style="font-size:0.8rem;">(${esc(m.alias)})</span>`
           : `<strong>${esc(m.alias)}</strong>`;
+        const adminBtns = isAdminUser()
+          ? `<button class="btn btn-outline btn-sm" data-admin-edit data-admin-type="anonymous_message" data-admin-id="${m.id}" data-admin-label="Anonymous Message" data-has-title="1" data-title-label="Topic" data-body-label="Message" data-admin-title="${esc(m.topic)}" data-admin-body="${esc(m.message)}" type="button">Admin Edit</button>
+             <button class="btn btn-terra-outline btn-sm" data-admin-del data-admin-type="anonymous_message" data-admin-id="${m.id}" data-admin-label="Anonymous message" type="button">Delete</button>`
+          : "";
         const topRight = isMine
-          ? `<div class="more-wrap">
-               <button class="more-btn" data-more-btn type="button" aria-label="Anonymous post options">&#8943;</button>
-               <div class="more-menu hidden">
-                 <button type="button" data-edit-anon="${m.id}">Edit Message</button>
-                 <button type="button" class="danger" data-del-anon="${m.id}">Delete Message</button>
+          ? `<div class="action-group">
+               ${adminBtns}
+               <div class="more-wrap">
+                 <button class="more-btn" data-more-btn type="button" aria-label="Anonymous post options">&#8943;</button>
+                 <div class="more-menu hidden">
+                   <button type="button" data-edit-anon="${m.id}">Edit Message</button>
+                   <button type="button" class="danger" data-del-anon="${m.id}">Delete Message</button>
+                 </div>
                </div>
              </div>`
           : `<div class="action-group">
+               ${adminBtns}
                <button class="btn btn-ghost btn-sm" data-anon-leave="${m.id}" type="button">Leave</button>
                <button class="btn btn-ghost btn-sm" data-anon-block="${esc(m.alias)}" type="button">Block</button>
                <button class="btn btn-ghost btn-sm" data-anon-report="${m.id}" type="button">Report</button>
@@ -1191,28 +2057,13 @@ function renderAnonymous() {
         return `
       <article class="post-card anon-card ${isMine ? "is-mine" : ""}">
         <div class="post-meta">
-          <span class="author-chip"><span class="badge badge-terra">${esc(m.topic)}</span> ${isMine ? authorBadge : `${avatarCrest(m.alias, true)}${authorBadge}`} &bull; ${esc(m.created_at)}</span>
+          <span class="author-chip"><span class="badge badge-terra">${esc(m.topic)}</span> ${isMine ? authorBadge : `${avatarCrest(m.alias, true)}${authorBadge}`} &bull; ${esc(m.created_at)}${m.edited_by_admin ? ` &bull; <em>Edited by Admin</em>` : ""}</span>
           ${topRight}
         </div>
         <div class="post-body">${esc(m.message)}</div>
         <div class="post-actions">${supportArea}</div>
         <div class="reply-list">
-          ${(m.replies || []).map((r) => {
-            const isMyRep = Boolean(replyClaims[String(r.id)]);
-            const repAuthor = isMyRep ? `<span class="badge badge-you">You</span> <span class="muted">(${esc(r.alias)})</span>` : `<strong>${esc(r.alias)}:</strong>`;
-            return `
-              <div class="reply-item">
-                <div class="reply-content">${repAuthor} ${esc(r.body)}</div>
-                ${isMyRep ? `
-                  <div class="more-wrap">
-                    <button class="more-btn" data-more-btn type="button" aria-label="Reply options">&#8943;</button>
-                    <div class="more-menu hidden">
-                      <button type="button" data-edit-anon-reply="${m.id}:${r.id}">Edit Reply</button>
-                      <button type="button" class="danger" data-del-anon-reply="${r.id}">Delete Reply</button>
-                    </div>
-                  </div>` : ""}
-              </div>`;
-          }).join("")}
+          ${repliesHtml}
           <form class="reply-form" data-anon-reply="${m.id}">
             <input type="text" placeholder="Reply gently under a fresh anonymous alias..." required maxlength="450" />
             <button class="btn btn-outline btn-sm" type="submit">Send Support</button>
@@ -1231,6 +2082,7 @@ function renderAnonymous() {
     .join("");
 
   $("view-anonymous").innerHTML = `
+    ${pendingMembershipBannerHtml()}
     <div class="page-hero-scene tone-rose">
       <div class="scene-row">
         <div class="scene-copy">
@@ -1280,6 +2132,7 @@ function renderAnonymous() {
     const feedRoot = $("anon-feed-list");
     if (!feedRoot) return;
     wireThreeDotMenus(feedRoot);
+    wireAdminModerationButtons(feedRoot);
 
     $("anon-clear-filters")?.addEventListener("click", () => {
       state.anonTopic = "All";
@@ -1366,6 +2219,11 @@ function renderAnonymous() {
       form.onsubmit = async (e) => {
         e.preventDefault();
         const input = form.querySelector("input");
+        const pre = clientCheckModeration(input.value);
+        if (pre) {
+          openSafetyShieldModal({ ...pre, retryEl: input });
+          return;
+        }
         try {
           const res = await api("/api/anonymous/reply", "POST", {
             thread_id: Number(form.dataset.anonReply),
@@ -1376,7 +2234,7 @@ function renderAnonymous() {
           showToast(`Replied anonymously as ${res.reply.alias}.`);
           await loadApp();
         } catch (err) {
-          showToast(err.message);
+          handleActionError(err, input);
         }
       };
     });
@@ -1450,31 +2308,38 @@ function renderAnonymous() {
 
   $("anon-form").onsubmit = async (e) => {
     e.preventDefault();
+    const box = $("anon-msg");
+    const pre = clientCheckModeration(box.value);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: box });
+      return;
+    }
     try {
       const res = await api("/api/anonymous", "POST", {
         topic: $("anon-topic-sel").value,
-        message: $("anon-msg").value,
+        message: box.value,
       });
       saveAnonClaim(res.message_item.id, res.claim_token);
       if (res.show_helpline_nudge) showHelplineNudge();
       showToast(`Shared anonymously as ${res.message_item.alias}.`);
       await loadApp();
     } catch (err) {
-      showToast(err.message);
+      handleActionError(err, box);
     }
   };
 }
 
 /* ---------------- PRIVATE REFLECTION & AI SPACE ---------------- */
 function renderReflect() {
-  const { reflections, checkins, personal_patterns, ai_mode } = state.data;
-  const isGemini = ai_mode === "gemini";
-  const aiLabel = isGemini
-    ? "Gemini Reflection Companion (Non-Diagnostic)"
-    : "Demo Reflection Companion (Local Rule-Based Demo · Non-Diagnostic)";
-  const companionHeading = isGemini
-    ? "MindSpace Reflection Companion (Non-Diagnostic)"
-    : "Demo Reflection Companion (Local Rule-Based · Non-Diagnostic)";
+  const { reflections, checkins, personal_patterns, ai_mode, ai_status } = state.data;
+  const isLiveAi = Boolean(ai_status?.configured || (ai_mode && ai_mode !== "offline_adaptive" && ai_mode !== "local_demo"));
+  const aiName = ai_status?.label || "Live AI";
+  const aiLabel = isLiveAi
+    ? `MindSpace Reflection Companion (${aiName} · Non-Diagnostic)`
+    : "MindSpace Reflection Companion (Offline Adaptive Mode · Configure Gemini/Groq API Key for Live AI)";
+  const companionHeading = isLiveAi
+    ? `MindSpace AI Companion (${aiName})`
+    : "MindSpace Reflection Companion (Offline Adaptive · Non-Diagnostic)";
 
   const ribbonHtml = (personal_patterns?.mood_ribbon || []).length
     ? personal_patterns.mood_ribbon
@@ -1558,7 +2423,7 @@ function renderReflect() {
           <span class="eyebrow eyebrow-lavender">Private by Default &bull; ${esc(aiLabel)}</span>
           <h2 style="margin-bottom:4px;">Private Reflection Space</h2>
           <p class="muted" style="margin-bottom:4px;">Your thoughts stay strictly private to your account—reflective support only, never medical diagnosis.</p>
-          ${isGemini ? "" : `<p class="tiny-note" style="margin-top:0;">Local demo companion active (live Gemini API key not set on this server).</p>`}
+          ${isLiveAi ? "" : `<p class="tiny-note" style="margin-top:0;">Offline adaptive companion active—configure <code>GEMINI_API_KEY</code> or <code>GROQ_API_KEY</code> for live generative AI.</p>`}
         </div>
         <div class="scene-svg-stage" aria-hidden="true">${PAGE_SCENES.reflect}</div>
       </div>
@@ -1653,7 +2518,7 @@ function renderCircles() {
   const circleCards = circles
     .map(
       (c) => `
-    <div class="card circle-card-item ${CIRCLE_TONES[c.name] || "tone-blue"} ${c.joined ? "is-joined" : ""}">
+    <div class="card circle-card-item clickable-card ${CIRCLE_TONES[c.name] || "tone-blue"} ${c.joined ? "is-joined" : ""}" data-card-circle="${esc(c.name)}" tabindex="0" role="button">
       <div class="circle-head-row">
         <span class="circle-icon-badge" aria-hidden="true">${CIRCLE_ICONS[c.name] || CIRCLE_ICONS["Study Groups"]}</span>
         <div style="flex:1; min-width:0;">
@@ -1663,12 +2528,16 @@ function renderCircles() {
           </div>
         </div>
       </div>
-      <p class="muted" style="font-size:0.84rem; margin-bottom:12px;">${esc(c.desc)}</p>
+      <p class="muted" style="font-size:0.84rem; margin-bottom:12px;">${esc(c.desc)}${c.edited_by_admin ? ` <span class="tiny-note">(Edited by Admin)</span>` : ""}</p>
       <div class="action-group">
         <button class="btn ${c.joined ? "btn-outline" : "btn-primary"} btn-sm" data-join-circle="${esc(c.name)}" type="button">
           ${c.joined ? "Joined ✓" : "Join Circle"}
         </button>
         <button class="btn btn-ghost btn-sm" data-filter-circle="${esc(c.name)}" type="button">Posts</button>
+        ${isAdminUser() && c.id ? `
+          <button class="btn btn-outline btn-sm" data-admin-edit data-admin-type="circle_meta" data-admin-id="${c.id}" data-admin-label="Interest Circle" data-has-title="1" data-title-label="Circle Name" data-body-label="Description" data-admin-title="${esc(c.name)}" data-admin-body="${esc(c.desc)}" type="button">Admin Edit</button>
+          <button class="btn btn-outline btn-sm" style="color:#9E3B33; border-color:#E5B7B2;" data-admin-del data-admin-type="circle_meta" data-admin-id="${c.id}" data-admin-label="Interest Circle" type="button">Delete</button>
+        ` : ""}
       </div>
     </div>`
     )
@@ -1677,17 +2546,55 @@ function renderCircles() {
   const postsHtml = visiblePosts.length
     ? visiblePosts
         .map((p) => {
+          const repliesHtml = (p.replies || [])
+            .map((r) => {
+              if (r.deleted_by_admin) return renderTombstoneReply("Circle comment", r);
+              const rAdminBtns = isAdminUser()
+                ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px; font-size:0.73rem;" data-admin-edit data-admin-type="circle_reply" data-admin-id="${r.id}" data-admin-label="Circle Comment" data-has-title="0" data-body-label="Comment" data-admin-body="${esc(r.body)}">Edit</button>
+                   <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px; font-size:0.73rem; color:#9E3B33;" data-admin-del data-admin-type="circle_reply" data-admin-id="${r.id}" data-admin-label="Circle comment">Delete</button>`
+                : "";
+              return `
+            <div class="reply-item">
+              <div class="reply-content"><strong>${r.is_mine ? "You" : esc(r.author_display)}:</strong> ${esc(r.body)}${r.edited_by_admin ? ` <span class="tiny-note">(Edited by Admin)</span>` : ""}</div>
+              <div class="action-group" style="gap:4px;">
+                ${rAdminBtns}
+                ${r.is_mine ? `
+                  <div class="more-wrap">
+                    <button class="more-btn" data-more-btn type="button" aria-label="Comment options">&#8943;</button>
+                    <div class="more-menu hidden">
+                      <button type="button" data-edit-circ-reply="${p.id}:${r.id}">Edit Comment</button>
+                      <button type="button" class="danger" data-del-circ-reply="${r.id}">Delete Comment</button>
+                    </div>
+                  </div>` : ""}
+              </div>
+            </div>`;
+            })
+            .join("");
+
+          if (p.deleted_by_admin) {
+            return `
+              ${renderTombstoneCard("Circle discussion", p, p.circle_name)}
+              ${repliesHtml ? `<div class="reply-list" style="margin-top:-6px; margin-bottom:10px;">${repliesHtml}</div>` : ""}`;
+          }
+
           const isMine = Boolean(p.is_mine);
           const authorLabel = isMine ? `<span class="badge badge-you">You</span>` : `<span class="author-chip">${avatarCrest(p.author_display)}<strong>${esc(p.author_display)}</strong></span>`;
+          const adminBtns = isAdminUser()
+            ? `<button class="btn btn-outline btn-sm" data-admin-edit data-admin-type="circle_post" data-admin-id="${p.id}" data-admin-label="Circle Discussion" data-has-title="1" data-title-label="Topic" data-body-label="Message" data-admin-title="${esc(p.title)}" data-admin-body="${esc(p.body)}" type="button">Admin Edit</button>
+               <button class="btn btn-terra-outline btn-sm" data-admin-del data-admin-type="circle_post" data-admin-id="${p.id}" data-admin-label="Circle discussion" type="button">Delete</button>`
+            : "";
           const topRight = isMine
-            ? `<div class="more-wrap">
-                 <button class="more-btn" data-more-btn type="button" aria-label="Circle post options">&#8943;</button>
-                 <div class="more-menu hidden">
-                   <button type="button" data-edit-circle="${p.id}">Edit Post</button>
-                   <button type="button" class="danger" data-del-circle="${p.id}">Delete Post</button>
+            ? `<div class="action-group">
+                 ${adminBtns}
+                 <div class="more-wrap">
+                   <button class="more-btn" data-more-btn type="button" aria-label="Circle post options">&#8943;</button>
+                   <div class="more-menu hidden">
+                     <button type="button" data-edit-circle="${p.id}">Edit Post</button>
+                     <button type="button" class="danger" data-del-circle="${p.id}">Delete Post</button>
+                   </div>
                  </div>
                </div>`
-            : `<button class="btn btn-ghost btn-sm" data-creport="${p.id}" type="button">Report</button>`;
+            : `<div class="action-group">${adminBtns}<button class="btn btn-ghost btn-sm" data-creport="${p.id}" type="button">Report</button></div>`;
           const reactArea = isMine
             ? `<div class="own-stats"><span>Helpful: <strong>${p.support_count}</strong></span></div>`
             : `<button class="btn btn-soft btn-sm btn-react ${p.my_supported ? "reacted" : ""}" data-creact="${p.id}" type="button">
@@ -1696,25 +2603,14 @@ function renderCircles() {
           return `
       <article class="post-card ${isMine ? "is-mine" : ""}">
         <div class="post-meta">
-          <span><span class="badge badge-terra">${esc(p.circle_name)}</span> &nbsp;${authorLabel} &bull; ${esc(p.created_at)}</span>
+          <span><span class="badge badge-terra">${esc(p.circle_name)}</span> &nbsp;${authorLabel} &bull; ${esc(p.created_at)}${p.edited_by_admin ? ` &bull; <em>Edited by Admin</em>` : ""}</span>
           ${topRight}
         </div>
         <div class="post-title">${esc(p.title)}</div>
         <div class="post-body">${esc(p.body)}</div>
         ${reactArea}
         <div class="reply-list">
-          ${(p.replies || []).map((r) => `
-            <div class="reply-item">
-              <div class="reply-content"><strong>${r.is_mine ? "You" : esc(r.author_display)}:</strong> ${esc(r.body)}</div>
-              ${r.is_mine ? `
-                <div class="more-wrap">
-                  <button class="more-btn" data-more-btn type="button" aria-label="Comment options">&#8943;</button>
-                  <div class="more-menu hidden">
-                    <button type="button" data-edit-circ-reply="${p.id}:${r.id}">Edit Comment</button>
-                    <button type="button" class="danger" data-del-circ-reply="${r.id}">Delete Comment</button>
-                  </div>
-                </div>` : ""}
-            </div>`).join("")}
+          ${repliesHtml}
           <form class="reply-form" data-creply="${p.id}">
             <input type="text" placeholder="Reply in this circle..." required maxlength="400" />
             <button class="btn btn-outline btn-sm" type="submit">Reply</button>
@@ -1726,6 +2622,7 @@ function renderCircles() {
     : `<div class="card"><p class="muted">No discussions in this circle yet. Start one below!</p></div>`;
 
   $("view-circles").innerHTML = `
+    ${pendingMembershipBannerHtml()}
     <div class="page-hero-scene tone-blue">
       <div class="scene-row">
         <div class="scene-copy">
@@ -1769,6 +2666,26 @@ function renderCircles() {
   `;
 
   wireThreeDotMenus($("view-circles"));
+  wireAdminModerationButtons($("view-circles"));
+
+  $("view-circles").querySelectorAll("[data-card-circle]").forEach((card) => {
+    const openCircle = () => {
+      const cName = card.dataset.cardCircle;
+      state.circleFilter = cName;
+      renderCircles();
+      $("view-circles")?.querySelector(".feed-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    card.onclick = (e) => {
+      if (e.target instanceof Element && e.target.closest("button, a, input, select")) return;
+      openCircle();
+    };
+    card.onkeydown = (e) => {
+      if ((e.key === "Enter" || e.key === " ") && !(e.target instanceof Element && e.target.closest("button, a"))) {
+        e.preventDefault();
+        openCircle();
+      }
+    };
+  });
 
   $("view-circles").querySelectorAll("[data-join-circle]").forEach((b) => {
     b.onclick = async () => {
@@ -1790,9 +2707,13 @@ function renderCircles() {
         });
         return;
       }
-      const res = await api("/api/circles/toggle", "POST", { circle_name: circleName });
-      showToast(res.joined ? `Joined ${res.circle_name}.` : `Left ${res.circle_name}.`);
-      await loadApp();
+      try {
+        const res = await api("/api/circles/toggle", "POST", { circle_name: circleName });
+        showToast(res.joined ? `Joined ${res.circle_name}.` : `Left ${res.circle_name}.`);
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
   });
 
@@ -1837,16 +2758,23 @@ function renderCircles() {
 
   $("circle-post-form").onsubmit = async (e) => {
     e.preventDefault();
+    const title = $("circ-title").value;
+    const body = $("circ-body").value;
+    const pre = clientCheckModeration(`${title} ${body}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("circ-body") });
+      return;
+    }
     try {
       await api("/api/circles/posts", "POST", {
         circle_name: $("circ-sel").value,
-        title: $("circ-title").value,
-        body: $("circ-body").value,
+        title,
+        body,
       });
       showToast("Discussion posted.");
       await loadApp();
     } catch (err) {
-      showToast(err.message);
+      handleActionError(err, $("circ-body"));
     }
   };
 
@@ -1865,20 +2793,29 @@ function renderCircles() {
     f.onsubmit = async (e) => {
       e.preventDefault();
       const input = f.querySelector("input");
+      const pre = clientCheckModeration(input.value);
+      if (pre) {
+        openSafetyShieldModal({ ...pre, retryEl: input });
+        return;
+      }
       try {
         await api("/api/circles/reply", "POST", { post_id: Number(f.dataset.creply), body: input.value });
         await loadApp();
       } catch (err) {
-        showToast(err.message);
+        handleActionError(err, input);
       }
     };
   });
 
   $("view-circles").querySelectorAll("[data-creport]").forEach((b) => {
     b.onclick = async () => {
-      const res = await api("/api/circles/report", "POST", { post_id: Number(b.dataset.creport) });
-      showToast(res.message);
-      await loadApp();
+      try {
+        const res = await api("/api/circles/report", "POST", { post_id: Number(b.dataset.creport) });
+        showToast(res.message);
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
   });
 }
@@ -1894,14 +2831,21 @@ function renderBuddies() {
       : buddies.filter((b) => b.activity === state.buddyFilter);
 
   const buddyCards = filtered
-    .map(
-      (b) => `
+    .map((b) => {
+      if (b.deleted_by_admin) return renderTombstoneCard("Buddy listing", b, "Buddy Space");
+      const adminBtns = isAdminUser()
+        ? `<div class="action-group" style="margin-top:8px;">
+             <button class="btn btn-outline btn-sm" data-admin-edit data-admin-type="buddy" data-admin-id="${b.id}" data-admin-label="Buddy Listing" data-has-title="1" data-title-label="Activity" data-has-extra="1" data-extra-label="When / Availability" data-body-label="Short Note" data-admin-title="${esc(b.activity)}" data-admin-extra="${esc(b.availability)}" data-admin-body="${esc(b.bio)}" type="button">Admin Edit</button>
+             <button class="btn btn-terra-outline btn-sm" data-admin-del data-admin-type="buddy" data-admin-id="${b.id}" data-admin-label="Buddy listing" type="button">Delete</button>
+           </div>`
+        : "";
+      return `
     <div class="card card-hover" style="border-top: 3px solid var(--honey);">
       <div class="post-meta">
         <span class="badge badge-honey">${esc(b.activity)}</span>
         <span>${esc(b.availability)}</span>
       </div>
-      <div style="font-weight:700; font-size:1rem; margin-bottom:4px;">${b.is_mine ? '<span class="badge badge-you">You</span> ' : ""}${esc(b.alias)} ${b.is_mine ? '<span class="badge">Your Listing</span>' : ""}</div>
+      <div style="font-weight:700; font-size:1rem; margin-bottom:4px;">${b.is_mine ? '<span class="badge badge-you">You</span> ' : ""}${esc(b.alias)} ${b.is_mine ? '<span class="badge">Your Listing</span>' : ""}${b.edited_by_admin ? ` <span class="tiny-note">(Edited by Admin)</span>` : ""}</div>
       <p class="muted" style="font-size:0.88rem;">${esc(b.bio)}</p>
       ${
         b.is_mine
@@ -1910,8 +2854,9 @@ function renderBuddies() {
           ? `<button class="btn btn-outline btn-sm" style="background:var(--cocoa-deep); color:var(--ivory); border-color:var(--cocoa-deep);" data-withdraw-buddy="${b.id}" data-bact="${esc(b.activity)}" type="button">Request: ${esc(b.my_request_status)} &bull; Withdraw &#9662;</button>`
           : `<button class="btn btn-honey btn-sm" data-req-buddy="${b.id}" type="button">Send In-App Buddy Request</button>`
       }
-    </div>`
-    )
+      ${adminBtns}
+    </div>`;
+    })
     .join("");
 
   const reqsHtml = incoming_buddy_requests.length
@@ -1938,14 +2883,21 @@ function renderBuddies() {
     : `<p class="muted">No incoming requests yet.</p>`;
 
   const challengeCards = challenges
-    .map(
-      (ch) => `
+    .map((ch) => {
+      if (ch.deleted_by_admin) return renderTombstoneCard("Activity", ch, "Campus Activity");
+      const adminBtns = isAdminUser()
+        ? `<div class="action-group" style="margin-top:8px;">
+             <button class="btn btn-outline btn-sm" data-admin-edit data-admin-type="challenge" data-admin-id="${ch.id}" data-admin-label="Activity" data-has-title="1" data-title-label="Activity Title" data-has-extra="1" data-extra-label="Day & Time" data-body-label="Description" data-admin-title="${esc(ch.title)}" data-admin-extra="${esc(ch.when_text)}" data-admin-body="${esc(ch.description)}" type="button">Admin Edit</button>
+             <button class="btn btn-terra-outline btn-sm" data-admin-del data-admin-type="challenge" data-admin-id="${ch.id}" data-admin-label="Activity" type="button">Delete</button>
+           </div>`
+        : "";
+      return `
     <div class="card-linen">
       <div class="post-meta">
         <span class="badge">No Streaks • Optional</span>
         <span>${esc(ch.when_text)}</span>
       </div>
-      <h4 style="margin-bottom:6px;">${esc(ch.title)}</h4>
+      <h4 style="margin-bottom:6px;">${esc(ch.title)}${ch.edited_by_admin ? ` <span class="tiny-note">(Edited by Admin)</span>` : ""}</h4>
       <p class="muted" style="font-size:0.88rem;">${esc(ch.description)}</p>
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <span class="muted" style="font-size:0.82rem;">${ch.participants_count} students interested</span>
@@ -1953,8 +2905,9 @@ function renderBuddies() {
           ${ch.joined ? "Joined ✓" : "Join Activity"}
         </button>
       </div>
-    </div>`
-    )
+      ${adminBtns}
+    </div>`;
+    })
     .join("");
 
   const studyDesksHtml = studyPeers.length
@@ -1972,7 +2925,29 @@ function renderBuddies() {
         .join("")
     : `<p class="muted" style="margin:0;">Quiet desks open—sit down whenever you want low-pressure company.</p>`;
 
+  const { campus_events } = state.data;
+  const evCards = (campus_events || []).length
+    ? (campus_events || [])
+        .map(
+          (ev) => `
+      <div class="event-card">
+        <div class="post-meta">
+          <span class="badge badge-honey">${esc(ev.category)}</span>
+          <span class="tiny-note" style="margin:0;">${esc(ev.event_date)}</span>
+        </div>
+        <h4 style="margin:6px 0 4px;">${esc(ev.title)}</h4>
+        <div class="muted" style="font-size:0.81rem; margin-bottom:4px;">${esc(ev.location)}</div>
+        <p class="muted" style="font-size:0.86rem;">${esc(ev.description)}</p>
+        <button class="btn ${ev.my_rsvp ? "btn-primary" : "btn-soft"} btn-sm" data-rsvp-ev="${ev.id}" type="button">
+          ${ev.my_rsvp ? "Going &#10003;" : "RSVP Going"} (${ev.rsvp_count || 0})
+        </button>
+      </div>`
+        )
+        .join("")
+    : `<p class="muted">No official college events scheduled yet.</p>`;
+
   $("view-buddies").innerHTML = `
+    ${pendingMembershipBannerHtml()}
     <div class="page-hero-scene tone-honey">
       <div class="scene-row">
         <div class="scene-copy">
@@ -2032,6 +3007,9 @@ function renderBuddies() {
 
         <h3 style="margin:26px 0 12px;">Campus Activities &amp; Positive Projects</h3>
         <div class="grid-3">${challengeCards}</div>
+
+        <h3 style="margin:26px 0 12px;">Official Campus Events</h3>
+        <div class="grid-2">${evCards}</div>
       </div>
 
       <div class="stack">
@@ -2121,17 +3099,23 @@ function renderBuddies() {
   if (joinForm) {
     joinForm.onsubmit = async (e) => {
       e.preventDefault();
+      const topicEl = $("study-topic-input");
+      const pre = clientCheckModeration(topicEl?.value || "");
+      if (pre) {
+        openSafetyShieldModal({ ...pre, retryEl: topicEl });
+        return;
+      }
       try {
         const mins = Number($("study-duration-sel").value || 25);
         await api("/api/study-room/join", "POST", {
-          focus_topic: $("study-topic-input").value || "Quiet study / reading",
+          focus_topic: topicEl.value || "Quiet study / reading",
           duration_mins: mins,
         });
         state.studySeconds = mins * 60;
         showToast("You joined the Campus Quiet Study Room.");
         await loadApp();
       } catch (err) {
-        showToast(err.message);
+        handleActionError(err, topicEl);
       }
     };
   }
@@ -2144,6 +3128,8 @@ function renderBuddies() {
     };
   }
 
+  wireAdminModerationButtons($("view-buddies"));
+
   $("view-buddies").querySelectorAll("[data-bfilter]").forEach((b) => {
     b.onclick = () => {
       state.buddyFilter = b.dataset.bfilter;
@@ -2153,9 +3139,13 @@ function renderBuddies() {
 
   $("view-buddies").querySelectorAll("[data-req-buddy]").forEach((b) => {
     b.onclick = async () => {
-      await api("/api/buddies/request", "POST", { buddy_id: Number(b.dataset.reqBuddy) });
-      showToast("In-app buddy request sent.");
-      await loadApp();
+      try {
+        await api("/api/buddies/request", "POST", { buddy_id: Number(b.dataset.reqBuddy) });
+        showToast("In-app buddy request sent.");
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
   });
 
@@ -2181,24 +3171,49 @@ function renderBuddies() {
 
   $("view-buddies").querySelectorAll("[data-respond]").forEach((b) => {
     b.onclick = async () => {
-      await api("/api/buddies/respond", "POST", {
-        request_id: Number(b.dataset.respond),
-        decision: b.dataset.dec,
-      });
-      showToast(`Request ${b.dataset.dec === "accept" ? "accepted" : "declined"}.`);
-      await loadApp();
+      try {
+        await api("/api/buddies/respond", "POST", {
+          request_id: Number(b.dataset.respond),
+          decision: b.dataset.dec,
+        });
+        showToast(`Request ${b.dataset.dec === "accept" ? "accepted" : "declined"}.`);
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
   });
 
   $("view-buddies").querySelectorAll("[data-join-ch]").forEach((b) => {
     b.onclick = async () => {
-      await api("/api/challenges/toggle", "POST", { id: Number(b.dataset.joinCh) });
-      await loadApp();
+      try {
+        await api("/api/challenges/toggle", "POST", { id: Number(b.dataset.joinCh) });
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  });
+
+  $("view-buddies").querySelectorAll("[data-rsvp-ev]").forEach((b) => {
+    b.onclick = async () => {
+      try {
+        const res = await api("/api/events/rsvp", "POST", { event_id: Number(b.dataset.rsvpEv) });
+        showToast(res.my_rsvp ? "RSVP saved for event." : "RSVP removed.");
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
   });
 
   $("buddy-create-form").onsubmit = async (e) => {
     e.preventDefault();
+    const pre = clientCheckModeration(`${$("bd-avail").value} ${$("bd-bio").value}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("bd-bio") });
+      return;
+    }
     try {
       await api("/api/buddies/create", "POST", {
         activity: $("bd-act").value,
@@ -2208,12 +3223,17 @@ function renderBuddies() {
       showToast("Buddy availability posted.");
       await loadApp();
     } catch (err) {
-      showToast(err.message);
+      handleActionError(err, $("bd-bio"));
     }
   };
 
   $("ch-create-form").onsubmit = async (e) => {
     e.preventDefault();
+    const pre = clientCheckModeration(`${$("ch-title").value} ${$("ch-when").value} ${$("ch-desc").value}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("ch-desc") });
+      return;
+    }
     try {
       await api("/api/challenges/create", "POST", {
         title: $("ch-title").value,
@@ -2223,14 +3243,31 @@ function renderBuddies() {
       showToast("Campus activity added.");
       await loadApp();
     } catch (err) {
-      showToast(err.message);
+      handleActionError(err, $("ch-desc"));
     }
   };
 }
 
 /* ---------------- COUNSELLORS & URGENT SUPPORT ---------------- */
 function renderSupport() {
-  const { helplines, counsellors, bookings } = state.data;
+  const { helplines, counsellors, bookings, campus_info } = state.data;
+
+  const campusCareCard = campus_info
+    ? `<div class="card-blue" style="margin-bottom:18px;">
+         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+           <div>
+             <span class="badge badge-blue">Institution Care Desk</span>
+             <h3 style="margin:6px 0 4px;">${esc(campus_info.name)} — On-Campus Support</h3>
+             <p class="muted" style="margin:0; font-size:0.88rem;">
+               <strong>Email:</strong> ${esc(campus_info.support_email || "Configured by college administration")} &bull;
+               <strong>Hours:</strong> ${esc(campus_info.support_hours || "Mon-Fri 10:00 AM - 5:00 PM")} &bull;
+               <strong>Office:</strong> ${esc(campus_info.support_location || "Student Wellness Office")}
+             </p>
+           </div>
+           <span class="status-pill status-${esc(campus_info.status || "approved")}">${esc(String(campus_info.status || "approved").replaceAll("_", " "))}</span>
+         </div>
+       </div>`
+    : "";
 
   const helplineCards = helplines
     .map(
@@ -2242,7 +3279,13 @@ function renderSupport() {
       </div>
       <h4 style="margin-bottom:4px;">${esc(h.name)}</h4>
       <div style="font-size:1.05rem; font-weight:700; color:var(--cocoa-deep); margin-bottom:4px;">${esc(h.contact)}</div>
-      <p class="muted" style="font-size:0.86rem; margin-bottom:0;">${esc(h.note)}</p>
+      <p class="muted" style="font-size:0.86rem; margin-bottom:${isAdminUser() && h.id ? "10px" : "0"};">${esc(h.note)}${h.edited_by_admin ? ` <span class="tiny-note">(Edited by Admin)</span>` : ""}</p>
+      ${isAdminUser() && h.id ? `
+        <div class="action-group">
+          <button class="btn btn-outline btn-sm" data-admin-edit data-admin-type="helpline" data-admin-id="${h.id}" data-admin-label="Helpline" data-has-title="1" data-title-label="Helpline Name" data-has-extra="1" data-extra-label="Contact / Number" data-body-label="Note" data-admin-title="${esc(h.name)}" data-admin-extra="${esc(h.contact)}" data-admin-body="${esc(h.note)}" type="button">Admin Edit</button>
+          <button class="btn btn-outline btn-sm" style="color:#9E3B33; border-color:#E5B7B2;" data-admin-del data-admin-type="helpline" data-admin-id="${h.id}" data-admin-label="Helpline" type="button">Delete</button>
+        </div>
+      ` : ""}
     </div>`
     )
     .join("");
@@ -2251,15 +3294,21 @@ function renderSupport() {
     .map(
       (c) => `
     <div class="card card-hover">
-      <span class="badge badge-honey">Demo Placeholder — Not Real Staff</span>
+      <span class="badge ${c.is_placeholder ? "badge-honey" : "badge-sage"}">${c.is_placeholder ? "Demo Placeholder — Not Real Staff" : "Campus Counsellor"}</span>
       <h4 style="margin-top:8px;">${esc(c.name)}</h4>
       <p class="muted" style="font-size:0.86rem; margin-bottom:6px;">${esc(c.role)}</p>
-      <p class="muted" style="font-size:0.86rem;"><strong>Focus:</strong> ${esc(c.focus)}</p>
+      <p class="muted" style="font-size:0.86rem;"><strong>Focus:</strong> ${esc(c.focus)}${c.edited_by_admin ? ` <span class="tiny-note">(Edited by Admin)</span>` : ""}</p>
       <form class="stack" data-book-counsellor="${esc(c.name)}">
-        <select required>${c.slots.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}</select>
+        <select required>${(c.slots || []).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}</select>
         <input type="text" placeholder="Optional note (demo only)" maxlength="240" />
         <button class="btn btn-soft btn-sm" type="submit">Save Demo Appointment Request</button>
       </form>
+      ${isAdminUser() && c.id ? `
+        <div class="action-group" style="margin-top:10px;">
+          <button class="btn btn-outline btn-sm" data-admin-edit data-admin-type="counsellor" data-admin-id="${c.id}" data-admin-label="Counsellor Slot" data-has-title="1" data-title-label="Counsellor Name" data-has-extra="1" data-extra-label="Slots (comma-separated)" data-body-label="Focus Areas" data-admin-title="${esc(c.name)}" data-admin-extra="${esc((c.slots || []).join(", "))}" data-admin-body="${esc(c.focus)}" type="button">Admin Edit</button>
+          <button class="btn btn-outline btn-sm" style="color:#9E3B33; border-color:#E5B7B2;" data-admin-del data-admin-type="counsellor" data-admin-id="${c.id}" data-admin-label="Counsellor Slot" type="button">Delete</button>
+        </div>
+      ` : ""}
     </div>`
     )
     .join("");
@@ -2279,6 +3328,7 @@ function renderSupport() {
     </div>
 
     <h3 style="margin-bottom:12px;">Urgent Support &amp; Verified Helplines (India)</h3>
+    ${campusCareCard}
     <div class="grid-3" style="margin-bottom:26px;">${helplineCards}</div>
 
     <h3 style="margin-bottom:6px;">Campus Counselling Request (Demo Mode Placeholders)</h3>
@@ -2314,6 +3364,7 @@ function renderSupport() {
       await loadApp();
     };
   });
+  wireAdminModerationButtons($("view-support"));
 }
 
 /* ---------------- CAMPUS WELLNESS INSIGHTS (K-ANONYMIZED) ---------------- */
@@ -2402,9 +3453,260 @@ function renderInsights() {
   `;
 }
 
-/* ---------------- PRIVACY & SETTINGS ---------------- */
+/* ---------------- ANNOUNCEMENTS PAGE ---------------- */
+function renderAnnouncements() {
+  const { campus_announcements, campus_info, user } = state.data;
+  const anns = campus_announcements || [];
+  const filter = state.annFilter || "all";
+  const filtered = anns.filter((a) => {
+    if (filter === "unread") return !a.is_read;
+    if (filter === "pinned") return Boolean(a.is_pinned);
+    if (filter === "priority") return a.priority === "Urgent" || a.priority === "Important";
+    return true;
+  });
+
+  $("view-announcements").innerHTML = `
+    <div class="page-hero-scene tone-blue">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div>
+          <span class="eyebrow eyebrow-sage">Official Notices</span>
+          <h2 style="margin-bottom:4px;">College &amp; Platform Announcements</h2>
+          <p class="muted" style="margin:0;">Scoped to <strong>${esc(campus_info?.name || user.campus_name)}</strong> plus official platform-wide notices.</p>
+        </div>
+        <button id="ann-page-mark-all" class="btn btn-outline btn-sm" type="button">Mark All as Read</button>
+      </div>
+    </div>
+
+    <div class="chip-select" style="margin-bottom:16px;">
+      ${[
+        ["all", `All (${anns.length})`],
+        ["unread", `Unread (${anns.filter((a) => !a.is_read).length})`],
+        ["pinned", `Pinned (${anns.filter((a) => a.is_pinned).length})`],
+        ["priority", "Urgent & Important"],
+      ]
+        .map(([k, lbl]) => `<button type="button" class="chip-toggle ${filter === k ? "selected" : ""}" data-ann-filter="${k}">${lbl}</button>`)
+        .join("")}
+    </div>
+
+    <div class="stack">
+      ${
+        filtered.length
+          ? filtered
+              .map(
+                (a) => `
+              <article class="ann-card ${a.priority === "Urgent" ? "ann-urgent" : a.priority === "Important" ? "ann-important" : ""}" data-open-ann="${a.id}" tabindex="0" role="button">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                  <div class="action-group" style="gap:5px;">
+                    ${!a.is_read ? `<span class="ann-unread-dot" title="Unread"></span><span class="badge badge-terra">Unread</span>` : `<span class="badge">Read</span>`}
+                    ${a.is_pinned ? `<span class="badge badge-terra">Pinned</span>` : ""}
+                    ${a.priority && a.priority !== "Normal" ? `<span class="badge ${a.priority === "Urgent" ? "badge-warn" : "badge-honey"}">${esc(a.priority)}</span>` : ""}
+                    ${a.is_platform_wide ? `<span class="badge badge-lavender">Platform-Wide</span>` : ""}
+                    <span class="badge badge-blue">${esc(a.category || "Announcement")}</span>
+                  </div>
+                  <span class="tiny-note" style="margin:0;">${esc(a.campus_name || "Campus")} &bull; ${esc(a.created_at)}</span>
+                </div>
+                <h4 style="margin:0 0 4px;">${esc(a.title)}</h4>
+                <p class="muted" style="margin:0; font-size:0.88rem;">${esc(a.body)}</p>
+              </article>`
+              )
+              .join("")
+          : `<div class="card"><p class="muted" style="margin:0;">No announcements match this filter.</p></div>`
+      }
+    </div>
+  `;
+
+  $("view-announcements").querySelectorAll("[data-ann-filter]").forEach((b) => {
+    b.onclick = () => {
+      state.annFilter = b.dataset.annFilter;
+      renderAnnouncements();
+    };
+  });
+  $("view-announcements").querySelectorAll("[data-open-ann]").forEach((card) => {
+    card.onclick = () => {
+      const aid = Number(card.dataset.openAnn);
+      const ann = anns.find((x) => Number(x.id) === aid);
+      openAnnouncementModal(ann);
+    };
+  });
+  $("ann-page-mark-all").onclick = async () => {
+    await api("/api/announcements/read", "POST", { mark_all: true });
+    showToast("All announcements marked as read.");
+    await loadApp();
+  };
+}
+
+/* ---------------- FEEDBACK & SUGGESTIONS ---------------- */
+const FEEDBACK_CATEGORIES = [
+  "Bug Report",
+  "Feature Request",
+  "General Feedback",
+  "UI/UX Improvement",
+  "Privacy & Security Concern",
+  "Complaint",
+  "Suggestion",
+  "Other",
+];
+
+function renderFeedback() {
+  const { user, feedback_items, campus_info } = state.data;
+  const items = feedback_items || [];
+  const isPlatformAdmin = user.role === "platform_admin";
+  const isCollegeAdmin = user.role === "college_admin";
+
+  const recipientOptions = isCollegeAdmin
+    ? `<option value="platform_admin">Platform Administrator (MindSpace Governance)</option>`
+    : `<option value="college_admin">College Administrator (${esc(campus_info?.name || user.campus_name || "My Campus")})</option>
+       <option value="platform_admin">Platform Administrator (MindSpace Governance)</option>`;
+
+  let fbAttachmentName = "";
+  let fbAttachmentData = "";
+
+  $("view-feedback").innerHTML = `
+    <div class="page-hero-scene tone-lavender">
+      <span class="eyebrow eyebrow-lavender">Direct Governance &amp; Support</span>
+      <h2 style="margin-bottom:4px;">Feedback &amp; Suggestions</h2>
+      <p class="muted" style="margin:0;">Send bug reports, feature ideas, or concerns directly to ${isCollegeAdmin ? "the Platform Administrator" : "your College Administrator or Platform Administrator"} and track their progress.</p>
+    </div>
+
+    <div class="split-main">
+      <div class="card">
+        <h3>${isPlatformAdmin ? "Platform Feedback Overview" : "Submit Feedback or Suggestion"}</h3>
+        ${
+          isPlatformAdmin
+            ? `<p class="muted">As Platform Administrator, review incoming feedback from College Administrators and students in the <button class="text-link-btn" data-goto="platform-admin" type="button">Platform Admin Console &rarr;</button></p>`
+            : `<form id="feedback-form" class="stack">
+                <div class="field">
+                  <label for="fb-recipient">Send To (Role-Scoped Destination)</label>
+                  <select id="fb-recipient" required>${recipientOptions}</select>
+                </div>
+                <div class="field">
+                  <label>Categories (select one or more)</label>
+                  <div id="fb-categories" class="chip-select">
+                    ${FEEDBACK_CATEGORIES.map((c, idx) => `<button type="button" class="chip-toggle ${idx === 2 ? "selected" : ""}" data-fb-cat="${esc(c)}">${esc(c)}</button>`).join("")}
+                  </div>
+                </div>
+                <div class="row-2">
+                  <div class="field">
+                    <label for="fb-priority">Priority</label>
+                    <select id="fb-priority">
+                      <option value="Low">Low</option>
+                      <option value="Normal" selected>Normal</option>
+                      <option value="High">High</option>
+                      <option value="Urgent">Urgent</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="fb-attachment">Optional Attachment (PNG/JPG/TXT &lt; 100 KB)</label>
+                    <input id="fb-attachment" type="file" accept="image/png,image/jpeg,image/webp,text/plain" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="fb-subject">Short Subject</label>
+                  <input id="fb-subject" type="text" maxlength="140" placeholder="e.g., Add dark mode shortcut or report display bug" required />
+                </div>
+                <div class="field">
+                  <label for="fb-desc">Detailed Description</label>
+                  <textarea id="fb-desc" rows="4" maxlength="2000" placeholder="Describe what happened, what you suggest, or how we can help..." required></textarea>
+                </div>
+                <button id="fb-submit-btn" class="btn btn-primary" type="submit">Submit Feedback</button>
+              </form>`
+        }
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0;">My Submitted Feedback</h3>
+          <span class="badge">${items.length}</span>
+        </div>
+        <div class="stack">
+          ${
+            items.length
+              ? items
+                  .map(
+                    (f) => `
+                  <div class="timeline-item" style="flex-direction:column; align-items:stretch; gap:6px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <strong>${esc(f.feedback_uid)} &bull; ${esc(f.subject)}</strong>
+                      <span class="fb-status-pill ${f.status === "Resolved" ? "resolved" : f.status === "Rejected" ? "rejected" : ""}">${esc(f.status)}</span>
+                    </div>
+                    <div class="action-group" style="gap:4px;">
+                      <span class="badge badge-blue">To: ${f.recipient_type === "platform_admin" ? "Platform Admin" : "College Admin"}</span>
+                      <span class="badge ${f.priority === "Urgent" ? "badge-warn" : f.priority === "High" ? "badge-honey" : ""}">${esc(f.priority)}</span>
+                      ${(f.categories || []).map((c) => `<span class="badge">${esc(c)}</span>`).join("")}
+                    </div>
+                    <p class="muted" style="margin:0; font-size:0.86rem;">${esc(f.description)}</p>
+                    ${
+                      f.admin_response
+                        ? `<div class="info-pill-box" style="margin-top:4px;"><strong>Admin Response (${esc(f.responded_by_name || "Admin")}):</strong> ${esc(f.admin_response)}</div>`
+                        : ""
+                    }
+                    <span class="tiny-note" style="margin:0;">Submitted: ${esc(f.created_at)} &bull; Last updated: ${esc(f.updated_at)}</span>
+                  </div>`
+                  )
+                  .join("")
+              : `<p class="muted" style="margin:0;">You have not submitted any feedback yet.</p>`
+          }
+        </div>
+      </div>
+    </div>
+  `;
+
+  $("fb-categories")?.querySelectorAll(".chip-toggle").forEach((b) => {
+    b.onclick = () => b.classList.toggle("selected");
+  });
+  $("fb-attachment")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      fbAttachmentName = "";
+      fbAttachmentData = "";
+      return;
+    }
+    if (file.size > 100 * 1024) {
+      showToast("Attachment must be under 100 KB.");
+      e.target.value = "";
+      return;
+    }
+    fbAttachmentName = file.name;
+    const reader = new FileReader();
+    reader.onload = () => {
+      fbAttachmentData = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+
+  $("feedback-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const cats = [...$("fb-categories").querySelectorAll(".chip-toggle.selected")].map((b) => b.dataset.fbCat);
+    const subject = $("fb-subject").value.trim();
+    const description = $("fb-desc").value.trim();
+    const pre = clientCheckModeration(`${subject} ${description}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("fb-desc") });
+      return;
+    }
+    try {
+      const res = await api("/api/feedback", "POST", {
+        recipient_type: $("fb-recipient").value,
+        categories: cats.length ? cats : ["General Feedback"],
+        priority: $("fb-priority").value,
+        subject,
+        description,
+        attachment_name: fbAttachmentName,
+        attachment_data: fbAttachmentData,
+      });
+      showToast(`Feedback ${res.feedback.feedback_uid} submitted!`);
+      await loadApp();
+    } catch (err) {
+      handleActionError(err, $("fb-desc"));
+    }
+  });
+}
+
+/* ---------------- PRIVACY & SETTINGS (INSTAGRAM-INSPIRED) ---------------- */
 function renderSettings() {
-  const { user, blocked_authors, circles, campuses } = state.data;
+  const { user, user_preferences, active_sessions, login_activity, blocked_authors, circles, campuses } = state.data;
+  const prefs = user_preferences || {};
+  const sec = state.settingsSection || "account";
   const userInterests = new Set(
     (user.interests || "")
       .split(",")
@@ -2412,111 +3714,527 @@ function renderSettings() {
       .filter(Boolean)
   );
 
-  $("view-settings").innerHTML = `
-    <div class="split-main">
-      <div class="card">
-        <h3>Profile &amp; Privacy Preferences</h3>
-        <form id="settings-form" class="stack">
-          <div class="timeline-item" style="flex-wrap:wrap; gap:6px;">
-            <div>
-              <strong style="font-size:0.84rem;">Unique Username:</strong> <span class="muted">@${esc(user.username)}</span>
-              ${user.email ? ` &bull; <strong style="font-size:0.84rem;">Private Email:</strong> <span class="muted">${esc(user.email)}</span>` : ""}
-            </div>
-            <span class="badge">Never shown publicly or anonymously</span>
+  const navItems = [
+    ["account", "Account Centre", "Personal info, email, data & deletion"],
+    ["appearance", "Appearance", "Themes, accents, font size & density"],
+    ["privacy", "Privacy Controls", "Visibility, interactions & blocked list"],
+    ["security", "Security", "Password, sessions & login activity"],
+    ["notifications", "Notifications", "Email, announcements & alerts"],
+    ["additional", "Additional Settings", "Language, accessibility & About"],
+  ];
+
+  const renderToggleRow = (id, title, desc, checked, disabled = false) => `
+    <div class="settings-row">
+      <div class="settings-row-copy">
+        <strong>${title}</strong>
+        <span>${desc}</span>
+      </div>
+      <label class="toggle-switch">
+        <input id="${id}" type="checkbox" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""} />
+        <span class="toggle-slider"></span>
+      </label>
+    </div>`;
+
+  let panelHtml = "";
+  if (sec === "account") {
+    panelHtml = `
+      <h3 style="margin-bottom:4px;">Account Centre</h3>
+      <p class="muted" style="margin-bottom:16px;">Manage your personal profile, verified email, campus membership, and personal data controls.</p>
+      <div class="timeline-item" style="margin-bottom:14px; flex-wrap:wrap; gap:8px;">
+        <div>
+          <strong>@${esc(user.username)}</strong> &bull; <span class="muted">${esc(user.email || "Demo session")}</span>
+        </div>
+        <div class="action-group">
+          <span class="badge ${user.email_verified ? "badge-sage" : "badge-warn"}">${user.email_verified ? "Email Verified" : "Unverified"}</span>
+          <span class="status-pill status-${esc(user.verification_status || "verified")}">${esc(String(user.verification_status || "verified").replaceAll("_", " "))}</span>
+        </div>
+      </div>
+      <form id="settings-form" class="stack">
+        <div class="row-2">
+          <div class="field">
+            <label for="set-fullname">Full Name</label>
+            <input id="set-fullname" type="text" value="${esc(user.full_name || user.display_name || "")}" maxlength="60" placeholder="Your full name" />
           </div>
           <div class="field">
-            <label for="set-display">Display Name / Nickname</label>
+            <label for="set-display">Display Nickname</label>
             <input id="set-display" type="text" value="${esc(user.display_name)}" required maxlength="32" />
           </div>
+        </div>
+        <div class="row-2">
           <div class="field">
-            <label for="set-campus">Active Campus Space <span class="badge" style="margin-left:6px;">${esc(user.role_label || "Student")}</span></label>
-            <select id="set-campus">
-              ${(campuses || [])
-                .map(
-                  (c) =>
-                    `<option value="${c.id}" ${Number(c.id) === Number(user.campus_id) ? "selected" : ""}>${esc(c.name)}${c.city ? ` (${esc(c.city)})` : ""}</option>`
-                )
-                .join("")}
+            <label for="set-phone">Phone Number (optional)</label>
+            <input id="set-phone" type="tel" value="${esc(user.phone || "")}" maxlength="24" placeholder="+91 ..." />
+          </div>
+          <div class="field">
+            <label for="set-campus">Active Campus Space</label>
+            <select id="set-campus" ${user.role === "college_admin" ? "disabled" : ""}>
+              ${(campuses || []).map((c) => `<option value="${c.id}" ${Number(c.id) === Number(user.campus_id) ? "selected" : ""}>${esc(c.name)}${c.city ? ` (${esc(c.city)})` : ""}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="set-bio">Short Bio</label>
+          <textarea id="set-bio" rows="2" maxlength="240" placeholder="Share your year, major, or calm campus interests...">${esc(user.bio || "")}</textarea>
+        </div>
+        <div class="field">
+          <label>Interests</label>
+          <div id="set-interests" class="chip-select">
+            ${circles.map((c) => `<button type="button" class="chip-toggle ${userInterests.has(c.name) ? "selected" : ""}" data-int="${esc(c.name)}">${esc(c.name)}</button>`).join("")}
+          </div>
+        </div>
+        ${renderToggleRow("set-nick", "Use nickname publicly in Campus Community", "Hide your handle and show your chosen nickname.", user.use_nickname)}
+        ${renderToggleRow("set-priv", "Keep reflections & mood check-ins private", "Private entries never appear in campus feeds or admin consoles.", user.private_reflections)}
+        ${renderToggleRow("set-popup", "Show mood check-in prompt on open", "Gentle daily mood check-in when opening MindSpace.", user.mood_popup_enabled)}
+        <button class="btn btn-primary" type="submit">Save Personal Information</button>
+      </form>
+      <hr style="margin:20px 0; border:0; border-top:1px solid var(--border);" />
+      <h4 style="margin-bottom:10px;">Data &amp; Account Management</h4>
+      <div class="action-group">
+        <button id="export-data-btn" class="btn btn-outline" type="button">Download My Personal Data (Password Required)</button>
+        <button id="clear-history-btn" class="btn btn-terra-outline" type="button">Clear Mood &amp; Reflection History</button>
+        <button id="delete-account-btn" class="btn btn-danger" type="button">Delete Account (Password Required)</button>
+      </div>`;
+  } else if (sec === "appearance") {
+    const accents = [
+      ["terracotta", "#94442C", "Terracotta"],
+      ["sage", "#536E4D", "Sage"],
+      ["lavender", "#6A5187", "Lavender"],
+      ["ocean", "#38688C", "Ocean"],
+      ["amber", "#A86A1F", "Amber"],
+    ];
+    panelHtml = `
+      <h3 style="margin-bottom:4px;">Appearance &amp; Personalization</h3>
+      <p class="muted" style="margin-bottom:16px;">Choose your theme, accent colour, typography size, and layout density. Changes save to your account.</p>
+      <form id="pref-appearance-form" class="stack">
+        <div class="row-2">
+          <div class="field">
+            <label for="pref-theme">Theme Mode</label>
+            <select id="pref-theme">
+              <option value="light" ${prefs.theme === "light" ? "selected" : ""}>Light Theme</option>
+              <option value="dark" ${prefs.theme === "dark" ? "selected" : ""}>Dark Theme</option>
+              <option value="system" ${prefs.theme === "system" ? "selected" : ""}>System Default</option>
             </select>
           </div>
           <div class="field">
-            <label>Interests</label>
-            <div id="set-interests" class="chip-select">
-              ${circles
-                .map(
-                  (c) =>
-                    `<button type="button" class="chip-toggle ${userInterests.has(c.name) ? "selected" : ""}" data-int="${esc(c.name)}">${esc(c.name)}</button>`
-                )
-                .join("")}
+            <label for="pref-font">Font Size</label>
+            <select id="pref-font">
+              <option value="small" ${prefs.font_size === "small" ? "selected" : ""}>Small (Compact)</option>
+              <option value="medium" ${prefs.font_size === "medium" ? "selected" : ""}>Medium (Default)</option>
+              <option value="large" ${prefs.font_size === "large" ? "selected" : ""}>Large (Comfortable Reading)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="pref-density">Layout Density</label>
+            <select id="pref-density">
+              <option value="comfortable" ${prefs.layout_density === "comfortable" ? "selected" : ""}>Comfortable</option>
+              <option value="compact" ${prefs.layout_density === "compact" ? "selected" : ""}>Compact</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Custom Accent Colour</label>
+            <div id="pref-accents" class="accent-swatches" style="margin-top:4px;">
+              ${accents.map(([k, hex, lbl]) => `<button type="button" class="accent-swatch ${(prefs.accent_color || "terracotta") === k ? "active" : ""}" data-accent-pick="${k}" title="${lbl}" style="background:${hex};"></button>`).join("")}
             </div>
           </div>
-          <div class="toggle-list">
-            <label class="toggle-row"><input id="set-nick" type="checkbox" ${user.use_nickname ? "checked" : ""} /><span>Use nickname publicly in Campus Community</span></label>
-            <label class="toggle-row"><input id="set-priv" type="checkbox" ${user.private_reflections ? "checked" : ""} /><span>Keep reflections &amp; mood check-ins private by default</span></label>
-            <label class="toggle-row"><input id="set-popup" type="checkbox" ${user.mood_popup_enabled ? "checked" : ""} /><span>Show optional mood check-in pop-up when opening MindSpace</span></label>
-            <label class="toggle-row"><input id="set-notif" type="checkbox" ${user.gentle_notifications ? "checked" : ""} /><span>Gentle activity reminders (never streak guilt)</span></label>
-            <label class="toggle-row"><input id="set-lowbw" type="checkbox" ${user.low_bandwidth ? "checked" : ""} /><span>Turn off animations &amp; sound (better for slower Wi-Fi)</span></label>
+        </div>
+        <div class="theme-preview-box">
+          <span class="badge badge-terra">Live Theme Preview</span>
+          <p class="muted" style="margin:8px 0 0; font-size:0.86rem;">This preview updates immediately as you pick a theme, accent colour, font size, or density.</p>
+        </div>
+        <button class="btn btn-primary" type="submit">Save Appearance Preferences</button>
+      </form>`;
+  } else if (sec === "privacy") {
+    panelHtml = `
+      <h3 style="margin-bottom:4px;">Privacy Controls</h3>
+      <p class="muted" style="margin-bottom:16px;">Control who can see your profile, buddy listings, online status, and interact with you.</p>
+      <form id="pref-privacy-form" class="stack">
+        <div class="row-2">
+          <div class="field">
+            <label for="pref-acc-vis">Account Visibility</label>
+            <select id="pref-acc-vis">
+              <option value="campus" ${prefs.account_visibility === "campus" ? "selected" : ""}>My Verified Campus</option>
+              <option value="connections" ${prefs.account_visibility === "connections" ? "selected" : ""}>Buddy Connections Only</option>
+              <option value="private" ${prefs.account_visibility === "private" ? "selected" : ""}>Private (Hidden from Buddy Directory)</option>
+            </select>
           </div>
-          <button class="btn btn-primary" type="submit">Save Preferences</button>
+          <div class="field">
+            <label for="pref-inter">Who Can Send Buddy Requests</label>
+            <select id="pref-inter">
+              <option value="campus" ${prefs.allow_interactions_from === "campus" ? "selected" : ""}>Everyone in My Campus</option>
+              <option value="buddies" ${prefs.allow_interactions_from === "buddies" ? "selected" : ""}>Existing Connections Only</option>
+              <option value="nobody" ${prefs.allow_interactions_from === "nobody" ? "selected" : ""}>Nobody (Block New Requests)</option>
+            </select>
+          </div>
+        </div>
+        ${renderToggleRow("pref-online", "Online Status Visibility", "Show when you are active in Quiet Study Rooms.", prefs.online_status_visible)}
+        ${renderToggleRow("pref-act-vis", "Activity Visibility", "Allow campus peers to see your joined circles & challenges.", prefs.activity_visibility)}
+        ${renderToggleRow("pref-notif-priv", "Notification Privacy", "Hide message previews inside notification popovers.", prefs.notification_privacy)}
+        ${renderToggleRow("pref-prof-share", "Profile Information Sharing", "Allow campus directory cards to display your interests.", prefs.profile_sharing_enabled)}
+        <button class="btn btn-primary" type="submit">Save Privacy Controls</button>
+      </form>
+      <hr style="margin:20px 0; border:0; border-top:1px solid var(--border);" />
+      <h4 style="margin-bottom:8px;">Blocked Display Names</h4>
+      ${
+        blocked_authors.length
+          ? blocked_authors.map((ba) => `<div class="timeline-item" style="margin-bottom:8px;"><span>${esc(ba)}</span><button class="btn btn-outline btn-sm" data-unblock="${esc(ba)}" type="button">Unblock</button></div>`).join("")
+          : `<p class="muted" style="margin:0;">You have not blocked any users.</p>`
+      }`;
+  } else if (sec === "security") {
+    panelHtml = `
+      <h3 style="margin-bottom:4px;">Password &amp; Security</h3>
+      <p class="muted" style="margin-bottom:16px;">Manage your password, inspect active sessions, and review recent login activity.</p>
+      <div class="settings-row">
+        <div class="settings-row-copy">
+          <strong>Email Verification Status</strong>
+          <span>${esc(user.email || "Demo Account")}</span>
+        </div>
+        <span class="badge ${user.email_verified ? "badge-sage" : "badge-warn"}">${user.email_verified ? "Verified" : "Unverified"}</span>
+      </div>
+      <form id="change-pwd-form" class="card-blue stack" style="margin:14px 0;">
+        <h4 style="margin:0;">Change Password</h4>
+        <div class="field"><label for="cp-current">Current Password</label><input id="cp-current" type="password" required /></div>
+        <div class="row-2">
+          <div class="field">
+            <label for="cp-new">New Password (4+ chars)</label>
+            <input id="cp-new" type="password" minlength="4" required />
+            <div class="pwd-strength-wrap"><div class="pwd-strength-bar"><span id="cp-pwd-fill"></span></div><span id="cp-pwd-label" class="tiny-note" style="margin:0;"></span></div>
+          </div>
+          <div class="field"><label for="cp-confirm">Confirm New Password</label><input id="cp-confirm" type="password" minlength="4" required /></div>
+        </div>
+        <label class="check-row"><input id="cp-logout-others" type="checkbox" checked /><span>Sign out of all other active devices after changing password</span></label>
+        <button class="btn btn-primary btn-sm" type="submit">Update Password</button>
+      </form>
+      <div class="card-sage stack" style="margin:14px 0;">
+        <h4 style="margin:0;">Change Email Address</h4>
+        <p class="tiny-note" style="margin:0;">Requires your current password and OTP verification sent to your new email. Current email stays active until verified.</p>
+        <form id="change-email-req-form" class="stack">
+          <div class="row-2">
+            <div class="field"><label for="ce-pwd">Current Password</label><input id="ce-pwd" type="password" required /></div>
+            <div class="field"><label for="ce-new-email">New Email Address</label><input id="ce-new-email" type="email" required placeholder="new@email.com" /></div>
+          </div>
+          <button class="btn btn-outline btn-sm" type="submit">Send Verification Code to New Email</button>
+        </form>
+        <form id="change-email-verify-form" class="stack hidden">
+          <div class="field"><label for="ce-otp">6-Digit Code Sent to New Email</label><input id="ce-otp" type="text" inputmode="numeric" maxlength="6" required placeholder="Enter 6-digit code" /></div>
+          <button class="btn btn-primary btn-sm" type="submit">Verify &amp; Update Email</button>
         </form>
       </div>
-
-      <div class="stack">
-        <div class="card-sage">
-          <h4>What Data Is Collected &amp; Why</h4>
-          <p class="muted" style="font-size:0.86rem;">
-            <strong>Account &amp; Preferences:</strong> Stored for sign-in &amp; homepage personalization.<br/>
-            <strong>Mood &amp; Reflections:</strong> Private to your user ID; never displayed publicly.<br/>
-            <strong>Anonymous Space:</strong> Stored in separate tables without user IDs (safety moderation applies).
-          </p>
-        </div>
-
-        <div class="card-blue">
-          <h4>Blocked Display Names</h4>
-          ${
-            blocked_authors.length
-              ? blocked_authors
-                  .map(
-                    (ba) =>
-                      `<div class="timeline-item" style="margin-bottom:8px;"><span>${esc(ba)}</span><button class="btn btn-outline btn-sm" data-unblock="${esc(ba)}" type="button">Unblock</button></div>`
-                  )
-                  .join("")
-              : `<p class="muted">You have not blocked any users.</p>`
-          }
-        </div>
-
-        <div class="card-rose">
-          <h4>Your Data Controls</h4>
-          <div class="stack">
-            <button id="export-data-btn" class="btn btn-outline" type="button">Download My Personal Data (JSON)</button>
-            <button id="clear-history-btn" class="btn btn-terra-outline" type="button">Delete My Reflections &amp; Mood History</button>
-            <button id="delete-account-btn" class="btn btn-danger" type="button">Delete Account &amp; Sign Out</button>
-          </div>
-        </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin:16px 0 8px;">
+        <h4 style="margin:0;">Active Sessions (${(active_sessions || []).length})</h4>
+        <button id="logout-others-btn" class="btn btn-outline btn-sm" type="button">Log Out Other Devices</button>
       </div>
+      <div class="stack" style="margin-bottom:16px;">
+        ${(active_sessions || []).map((s) => `<div class="timeline-item"><span><strong>${esc(s.device_label || "Web Browser")}</strong> ${s.is_current ? `<span class="badge badge-sage">This Device</span>` : ""}</span><span class="tiny-note" style="margin:0;">${esc(s.created_at)}</span></div>`).join("") || `<p class="muted">No active sessions.</p>`}
+      </div>
+      <h4 style="margin-bottom:8px;">Recent Security &amp; Login Activity</h4>
+      <div class="stack">
+        ${(login_activity || []).map((a) => `<div class="timeline-item"><span><strong>${esc(a.event_type.replaceAll("_", " "))}</strong> &bull; ${esc(a.device_label)}</span><span class="tiny-note" style="margin:0;">${esc(a.created_at)}</span></div>`).join("") || `<p class="muted" style="margin:0;">No recent security events recorded.</p>`}
+      </div>`;
+  } else if (sec === "notifications") {
+    panelHtml = `
+      <h3 style="margin-bottom:4px;">Notification Preferences</h3>
+      <p class="muted" style="margin-bottom:16px;">Choose which updates you want to receive. Critical security alerts remain enabled to protect your account.</p>
+      <form id="pref-notif-form" class="stack">
+        ${renderToggleRow("pn-email", "Email Notifications", "Receive account & important update emails.", prefs.notif_email)}
+        ${renderToggleRow("pn-inapp", "In-App Notifications", "Show notification bell updates inside MindSpace.", prefs.notif_in_app)}
+        ${renderToggleRow("pn-college-ann", "College Announcements", "Alerts when your College Admin posts notices.", prefs.notif_college_announcements)}
+        ${renderToggleRow("pn-plat-ann", "Platform Announcements", "Platform-wide governance & maintenance notices.", prefs.notif_platform_announcements)}
+        ${renderToggleRow("pn-feedback", "Feedback Responses", "Updates when an admin responds to your feedback.", prefs.notif_feedback_responses)}
+        ${renderToggleRow("pn-community", "Community Activity", "Replies on your campus posts and buddy requests.", prefs.notif_community_activity)}
+        ${renderToggleRow("pn-security", "Security Alerts (Required)", "Login and password change alerts cannot be disabled.", true, true)}
+        <button class="btn btn-primary" type="submit">Save Notification Preferences</button>
+      </form>`;
+  } else {
+    panelHtml = `
+      <h3 style="margin-bottom:4px;">Additional Settings</h3>
+      <p class="muted" style="margin-bottom:16px;">Accessibility, language, bandwidth, and platform information.</p>
+      <form id="pref-add-form" class="stack">
+        <div class="field">
+          <label for="pa-lang">Language Preference</label>
+          <select id="pa-lang">
+            ${["English", "Hindi", "Marathi", "Tamil", "Bengali"].map((l) => `<option value="${l}" ${prefs.language === l ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </div>
+        ${renderToggleRow("pa-motion", "Reduced Motion", "Minimize transitions and animated visual effects.", prefs.reduced_motion)}
+        ${renderToggleRow("pa-contrast", "High Contrast Text", "Increase border and muted text contrast for readability.", prefs.high_contrast)}
+        ${renderToggleRow("pa-datasaver", "Data & Storage Saver", "Low-bandwidth mode with lighter sound and animations.", prefs.data_saver)}
+        <button class="btn btn-primary" type="submit">Save Accessibility &amp; Language</button>
+      </form>
+      <div class="card-sage" style="margin-top:16px;">
+        <h4>About MindSpace</h4>
+        <p class="muted" style="margin:0; font-size:0.86rem;">Built by <strong>THE QUIET COLLECTIVE (Abhijeet Raj)</strong> &bull; Campus-isolated student wellbeing, peer support, and transparent governance.</p>
+      </div>`;
+  }
+
+  $("view-settings").innerHTML = `
+    <div class="settings-search-wrap">
+      <div class="settings-search-bar">
+        <input id="settings-search-input" type="search" placeholder="Search settings (e.g., dark theme, password, privacy, notifications, delete account)..." value="${esc(state.settingsSearch || "")}" autocomplete="off" aria-label="Search Privacy and Settings" />
+        <button id="settings-search-clear" class="btn btn-outline btn-sm ${state.settingsSearch ? "" : "hidden"}" type="button">Clear</button>
+      </div>
+      <div id="settings-search-results" class="settings-search-results hidden"></div>
+    </div>
+    <div class="settings-shell">
+      <nav class="settings-nav-rail" aria-label="Settings Categories">
+        ${navItems.map(([k, title, sub]) => `<button type="button" class="settings-nav-item ${sec === k ? "active" : ""}" data-set-sec="${k}"><div><div style="font-size:0.92rem;">${title}</div><div class="tiny-note" style="margin:0;">${sub}</div></div></button>`).join("")}
+      </nav>
+      <div class="settings-panel">${panelHtml}</div>
     </div>
   `;
 
-  $("set-interests").querySelectorAll(".chip-toggle").forEach((b) => {
+  const SETTINGS_INDEX = [
+    { sec: "account", target: "set-display", label: "Display Name / Nickname", cat: "Account Centre", kw: "name profile nickname identity" },
+    { sec: "account", target: "set-campus", label: "Active Campus Space", cat: "Account Centre", kw: "college university campus switch" },
+    { sec: "account", target: "set-interests", label: "Interests", cat: "Account Centre", kw: "circles hobbies topics" },
+    { sec: "account", target: "export-data-btn", label: "Download My Personal Data (JSON)", cat: "Account Centre", kw: "export download json privacy data" },
+    { sec: "account", target: "delete-account-btn", label: "Delete Account", cat: "Account Centre", kw: "remove delete close account permanently" },
+    { sec: "appearance", target: "pref-theme", label: "Theme Mode (Light / Dark / System)", cat: "Appearance", kw: "dark mode light theme system appearance" },
+    { sec: "appearance", target: "pref-accents", label: "Custom Accent Colour", cat: "Appearance", kw: "color accent terracotta sage lavender ocean amber" },
+    { sec: "appearance", target: "pref-font", label: "Font Size", cat: "Appearance", kw: "text size small medium large" },
+    { sec: "appearance", target: "pref-density", label: "Layout Density", cat: "Appearance", kw: "comfortable compact spacing" },
+    { sec: "privacy", target: "pref-acc-vis", label: "Account & Profile Visibility", cat: "Privacy Controls", kw: "public private campus connections buddy visibility" },
+    { sec: "privacy", target: "pref-inter", label: "Who Can Send Buddy Requests", cat: "Privacy Controls", kw: "interactions requests block allow" },
+    { sec: "privacy", target: "pref-online", label: "Online Status Visibility", cat: "Privacy Controls", kw: "active online study room status" },
+    { sec: "privacy", target: "pref-act-vis", label: "Activity Visibility", cat: "Privacy Controls", kw: "circles challenges activity" },
+    { sec: "privacy", target: "pref-notif-priv", label: "Notification Privacy", cat: "Privacy Controls", kw: "hide preview lock screen" },
+    { sec: "security", target: "cp-current", label: "Change Password", cat: "Security", kw: "password update reset security" },
+    { sec: "security", target: "logout-others-btn", label: "Active Sessions & Log Out Other Devices", cat: "Security", kw: "sessions devices sign out logout" },
+    { sec: "notifications", target: "pn-email", label: "Email & In-App Notifications", cat: "Notifications", kw: "email bell alerts announcements feedback" },
+    { sec: "notifications", target: "pn-college-ann", label: "College & Platform Announcements", cat: "Notifications", kw: "notices campus updates" },
+    { sec: "notifications", target: "pn-security", label: "Security Alerts", cat: "Notifications", kw: "security alerts login" },
+    { sec: "additional", target: "pa-lang", label: "Language Preference", cat: "Additional Settings", kw: "language english hindi" },
+    { sec: "additional", target: "pa-motion", label: "Reduced Motion & High Contrast", cat: "Additional Settings", kw: "accessibility animations contrast" },
+    { sec: "additional", target: "pa-datasaver", label: "Data & Storage Saver", cat: "Additional Settings", kw: "low bandwidth wifi data" },
+  ];
+
+  const renderSearchResults = (query) => {
+    const q = String(query || "").trim().toLowerCase();
+    state.settingsSearch = query;
+    const resBox = $("settings-search-results");
+    $("settings-search-clear")?.classList.toggle("hidden", !q);
+    if (!q) {
+      resBox?.classList.add("hidden");
+      return;
+    }
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const matches = SETTINGS_INDEX.filter((item) => {
+      const hay = `${item.label} ${item.cat} ${item.kw}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+    resBox.classList.remove("hidden");
+    resBox.innerHTML = matches.length
+      ? matches
+          .map(
+            (m) => `
+            <button type="button" class="settings-search-hit" data-hit-sec="${m.sec}" data-hit-target="${m.target}">
+              <strong>${esc(m.label)}</strong>
+              <span class="badge">${esc(m.cat)}</span>
+            </button>`
+          )
+          .join("")
+      : `<div class="muted" style="padding:10px 12px; font-size:0.86rem;">No matching settings found for &ldquo;${esc(query)}&rdquo;. Try &ldquo;dark theme&rdquo;, &ldquo;password&rdquo;, &ldquo;privacy&rdquo;, or &ldquo;delete&rdquo;.</div>`;
+
+    resBox.querySelectorAll("[data-hit-sec]").forEach((btn) => {
+      btn.onclick = () => {
+        state.settingsSection = btn.dataset.hitSec;
+        const targetId = btn.dataset.hitTarget;
+        state.settingsSearch = "";
+        renderSettings();
+        requestAnimationFrame(() => {
+          const el = $(targetId);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            el.closest(".settings-row, .field, form")?.classList.add("setting-highlight");
+            setTimeout(() => el.closest(".settings-row, .field, form")?.classList.remove("setting-highlight"), 1800);
+            if (typeof el.focus === "function") el.focus({ preventScroll: true });
+          }
+        });
+      };
+    });
+  };
+
+  $("settings-search-input")?.addEventListener("input", (e) => renderSearchResults(e.target.value));
+  $("settings-search-clear")?.addEventListener("click", () => {
+    if ($("settings-search-input")) $("settings-search-input").value = "";
+    renderSearchResults("");
+    $("settings-search-input")?.focus();
+  });
+
+  $("view-settings").querySelectorAll("[data-set-sec]").forEach((b) => {
+    b.onclick = () => {
+      state.settingsSection = b.dataset.setSec;
+      renderSettings();
+    };
+  });
+
+  $("set-interests")?.querySelectorAll(".chip-toggle").forEach((b) => {
     b.onclick = () => b.classList.toggle("selected");
   });
 
-  $("settings-form").onsubmit = async (e) => {
+  $("settings-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const ints = [...$("set-interests").querySelectorAll(".chip-toggle.selected")].map((b) => b.dataset.int).join(",");
-    await api("/api/settings", "POST", {
-      display_name: $("set-display").value,
-      campus_id: Number($("set-campus").value || user.campus_id || 1),
-      interests: ints,
-      use_nickname: $("set-nick").checked,
-      private_reflections: $("set-priv").checked,
-      mood_popup_enabled: $("set-popup").checked,
-      gentle_notifications: $("set-notif").checked,
-      low_bandwidth: $("set-lowbw").checked,
+    const pre = clientCheckModeration(`${$("set-display").value} ${ints}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("set-display") });
+      return;
+    }
+    try {
+      await api("/api/settings", "POST", {
+        full_name: $("set-fullname")?.value || "",
+        display_name: $("set-display").value,
+        phone: $("set-phone")?.value || "",
+        bio: $("set-bio")?.value || "",
+        campus_id: Number($("set-campus").value || user.campus_id || 1),
+        interests: ints,
+        use_nickname: $("set-nick").checked,
+        private_reflections: $("set-priv").checked,
+        mood_popup_enabled: $("set-popup").checked,
+        gentle_notifications: user.gentle_notifications,
+        low_bandwidth: user.low_bandwidth,
+      });
+      showToast("Personal information saved.");
+      await loadApp();
+    } catch (err) {
+      handleActionError(err, $("set-display"));
+    }
+  });
+
+  let pickedAccent = prefs.accent_color || "terracotta";
+  $("pref-accents")?.querySelectorAll("[data-accent-pick]").forEach((sw) => {
+    sw.onclick = () => {
+      pickedAccent = sw.dataset.accentPick;
+      $("pref-accents").querySelectorAll(".accent-swatch").forEach((x) => x.classList.remove("active"));
+      sw.classList.add("active");
+      applyUserPreferences({ ...prefs, theme: $("pref-theme").value, accent_color: pickedAccent, font_size: $("pref-font").value, layout_density: $("pref-density").value });
+    };
+  });
+  ["pref-theme", "pref-font", "pref-density"].forEach((id) => {
+    $(id)?.addEventListener("change", () => {
+      applyUserPreferences({ ...prefs, theme: $("pref-theme").value, accent_color: pickedAccent, font_size: $("pref-font").value, layout_density: $("pref-density").value });
     });
-    showToast("Privacy and profile settings saved.");
+  });
+
+  $("pref-appearance-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nextPrefs = {
+      ...(state.data.user_preferences || {}),
+      theme: $("pref-theme").value,
+      accent_color: pickedAccent,
+      font_size: $("pref-font").value,
+      layout_density: $("pref-density").value,
+    };
+    applyUserPreferences(nextPrefs);
+    state.data.user_preferences = nextPrefs;
+    await api("/api/settings/preferences", "POST", {
+      theme: nextPrefs.theme,
+      accent_color: nextPrefs.accent_color,
+      font_size: nextPrefs.font_size,
+      layout_density: nextPrefs.layout_density,
+    });
+    showToast("Appearance preferences saved.");
+  });
+
+  $("pref-privacy-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await api("/api/settings/preferences", "POST", {
+      account_visibility: $("pref-acc-vis").value,
+      profile_visibility: $("pref-acc-vis").value,
+      allow_interactions_from: $("pref-inter").value,
+      online_status_visible: $("pref-online").checked,
+      activity_visibility: $("pref-act-vis").checked,
+      notification_privacy: $("pref-notif-priv").checked,
+      profile_sharing_enabled: $("pref-prof-share").checked,
+    });
+    showToast("Privacy controls updated.");
     await loadApp();
-  };
+  });
+
+  $("pref-notif-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await api("/api/settings/preferences", "POST", {
+      notif_email: $("pn-email").checked,
+      notif_in_app: $("pn-inapp").checked,
+      notif_college_announcements: $("pn-college-ann").checked,
+      notif_platform_announcements: $("pn-plat-ann").checked,
+      notif_feedback_responses: $("pn-feedback").checked,
+      notif_community_activity: $("pn-community").checked,
+    });
+    showToast("Notification preferences saved.");
+    await loadApp();
+  });
+
+  $("pref-add-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await api("/api/settings/preferences", "POST", {
+      language: $("pa-lang").value,
+      reduced_motion: $("pa-motion").checked,
+      high_contrast: $("pa-contrast").checked,
+      data_saver: $("pa-datasaver").checked,
+    });
+    showToast("Accessibility & language preferences saved.");
+    await loadApp();
+  });
+
+  $("cp-new")?.addEventListener("input", (e) => {
+    updatePasswordStrength(e.target.value, $("cp-pwd-fill"), $("cp-pwd-label"));
+  });
+
+  $("change-pwd-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if ($("cp-new").value !== $("cp-confirm").value) {
+      showToast("New password and confirm password do not match.");
+      return;
+    }
+    try {
+      const res = await api("/api/settings/change-password", "POST", {
+        current_password: $("cp-current").value,
+        new_password: $("cp-new").value,
+        confirm_password: $("cp-confirm").value,
+        logout_other_devices: $("cp-logout-others").checked,
+      });
+      showToast(res.message);
+      await loadApp();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("change-email-req-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/account/email/request", "POST", {
+        current_password: $("ce-pwd").value,
+        new_email: $("ce-new-email").value.trim(),
+      });
+      $("change-email-verify-form")?.classList.remove("hidden");
+      $("ce-otp")?.focus();
+      showToast(res.message || "Verification code sent to your new email.");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("change-email-verify-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/account/email/verify", "POST", {
+        otp: $("ce-otp").value.trim(),
+      });
+      showToast(res.message || "Email updated!");
+      await loadApp();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("logout-others-btn")?.addEventListener("click", async () => {
+    const res = await api("/api/settings/logout-others", "POST", {});
+    showToast(res.message);
+    await loadApp();
+  });
 
   $("view-settings").querySelectorAll("[data-unblock]").forEach((b) => {
     b.onclick = async () => {
@@ -2526,32 +4244,1123 @@ function renderSettings() {
     };
   });
 
-  $("export-data-btn").onclick = () => {
-    window.location.href = "/api/privacy/export";
-  };
+  $("export-data-btn")?.addEventListener("click", () => {
+    openPasswordConfirmModal({
+      eyebrow: "Personal Data Export",
+      title: "Verify password to download your data",
+      descHtml: "For your privacy, MindSpace requires your current password before generating a private JSON export of your personal records.",
+      submitLabel: "Verify & Download JSON",
+      isDemo: Boolean(user.is_demo),
+      onVerify: async (password) => {
+        const res = await api("/api/account/export", "POST", { password });
+        const blob = new Blob([JSON.stringify(res.export, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `mindspace-personal-data-${user.username || "export"}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast("Your personal data export has been downloaded.");
+      },
+    });
+  });
 
-  $("clear-history-btn").onclick = async () => {
+  $("clear-history-btn")?.addEventListener("click", async () => {
     const res = await api("/api/privacy/clear", "POST", {});
     showToast(res.message);
     await loadApp();
-  };
+  });
 
-  $("delete-account-btn").onclick = async () => {
-    const uid = state.data?.user?.id;
-    const res = await api("/api/account/delete", "POST", {
-      anon_post_claims: getAnonClaims(),
-      anon_reply_claims: getAnonReplyClaims(),
+  $("delete-account-btn")?.addEventListener("click", () => {
+    openPasswordConfirmModal({
+      eyebrow: "Permanent Account Deletion",
+      title: "Delete your MindSpace account",
+      descHtml:
+        "<strong>Warning:</strong> Deleting your account permanently removes your profile, mood check-ins, private reflections, posts, and active sessions. This action cannot be undone.",
+      submitLabel: "Permanently Delete Account",
+      requireFinalCheck: true,
+      isDemo: Boolean(user.is_demo),
+      danger: true,
+      onVerify: async (password) => {
+        const uid = state.data?.user?.id;
+        const res = await api("/api/account/delete", "POST", {
+          password,
+          confirm_delete: true,
+          anon_post_claims: getAnonClaims(),
+          anon_reply_claims: getAnonReplyClaims(),
+        });
+        if (uid) {
+          localStorage.removeItem(`mindspace_anon_claims_${uid}`);
+          localStorage.removeItem(`mindspace_anon_reply_claims_${uid}`);
+        }
+        sessionStorage.removeItem("mindspace_mood_seen");
+        state.activeView = "home";
+        state.viewHistory = [];
+        showToast(res.message);
+        await loadApp({ forceLanding: true });
+      },
     });
-    if (uid) {
-      localStorage.removeItem(`mindspace_anon_claims_${uid}`);
-      localStorage.removeItem(`mindspace_anon_reply_claims_${uid}`);
-    }
-    sessionStorage.removeItem("mindspace_mood_seen");
-    state.activeView = "home";
-    state.viewHistory = [];
-    showToast(res.message);
-    await loadApp();
+  });
+}
+
+function renderAdminFeedbackInboxHtml(inbox, prefix) {
+  const list = inbox || [];
+  const colleges = [...new Set(list.map((f) => f.campus_name).filter(Boolean))];
+  return `
+    <div class="card" style="margin-top:20px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+        <h3 style="margin:0;">Feedback &amp; Suggestions Inbox (${list.length})</h3>
+        <div class="action-group" style="gap:6px; flex-wrap:wrap;">
+          <input id="${prefix}-fb-search" type="search" placeholder="Search ID or subject..." style="padding:6px 10px; font-size:0.84rem; width:170px;" />
+          ${prefix === "pa" ? `
+            <select id="${prefix}-fb-src" style="padding:6px 8px; font-size:0.84rem;">
+              <option value="All">All Sources</option>
+              <option value="student">Students</option>
+              <option value="college_admin">College Admins</option>
+            </select>
+            <select id="${prefix}-fb-col" style="padding:6px 8px; font-size:0.84rem;">
+              <option value="All">All Colleges</option>
+              ${colleges.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+            </select>
+          ` : ""}
+          <select id="${prefix}-fb-status-filter" style="padding:6px 8px; font-size:0.84rem;">
+            <option value="All">All Statuses</option>
+            <option value="Submitted">Submitted</option>
+            <option value="Under Review">Under Review</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Resolved">Resolved</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+          <select id="${prefix}-fb-cat" style="padding:6px 8px; font-size:0.84rem;">
+            <option value="All">All Categories</option>
+            ${FEEDBACK_CATEGORIES.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+          </select>
+          <select id="${prefix}-fb-prio" style="padding:6px 8px; font-size:0.84rem;">
+            <option value="All">All Priorities</option>
+            <option value="Urgent">Urgent</option>
+            <option value="High">High</option>
+            <option value="Normal">Normal</option>
+            <option value="Low">Low</option>
+          </select>
+        </div>
+      </div>
+      <div id="${prefix}-fb-list" class="stack">
+        ${
+          list.length
+            ? list
+                .map(
+                  (f) => `
+                <div class="timeline-item fb-inbox-row" data-fb-search="${esc((f.feedback_uid + " " + f.subject + " " + f.description).toLowerCase())}" data-fb-src="${esc(f.sender_role)}" data-fb-col="${esc(f.campus_name || "")}" data-fb-st="${esc(f.status)}" data-fb-cats="${esc((f.categories || []).join("|"))}" data-fb-prio="${esc(f.priority)}" style="flex-direction:column; align-items:stretch; gap:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <strong>${esc(f.feedback_uid)} &bull; ${esc(f.subject)}</strong>
+                    <span class="fb-status-pill ${f.status === "Resolved" ? "resolved" : f.status === "Rejected" ? "rejected" : ""}">${esc(f.status)}</span>
+                  </div>
+                  <div class="action-group" style="gap:4px;">
+                    <span class="badge badge-blue">From: ${esc(f.sender_name || f.sender_username)} (${esc(f.sender_role)})</span>
+                    <span class="badge">${esc(f.campus_name || "Campus")}</span>
+                    <span class="badge ${f.priority === "Urgent" ? "badge-warn" : f.priority === "High" ? "badge-honey" : ""}">${esc(f.priority)}</span>
+                    ${(f.categories || []).map((c) => `<span class="badge">${esc(c)}</span>`).join("")}
+                  </div>
+                  <p class="muted" style="margin:0; font-size:0.86rem;">${esc(f.description)}</p>
+                  <div class="row-2" style="gap:8px; align-items:end;">
+                    <div class="field" style="margin:0;">
+                      <label>Update Status</label>
+                      <select data-fb-status="${f.id}">
+                        ${["Submitted", "Under Review", "In Progress", "Resolved", "Rejected"].map((st) => `<option value="${st}" ${f.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                      </select>
+                    </div>
+                    <div class="field" style="margin:0;">
+                      <label>Admin Response</label>
+                      <input type="text" data-fb-resp="${f.id}" value="${esc(f.admin_response || "")}" placeholder="Write a response to the user..." maxlength="1200" />
+                    </div>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span class="tiny-note" style="margin:0;">Submitted: ${esc(f.created_at)} &bull; Updated: ${esc(f.updated_at)}</span>
+                    <button class="btn btn-primary btn-sm" type="button" data-fb-save="${f.id}">Save Update &amp; Reply</button>
+                  </div>
+                </div>`
+                )
+                .join("")
+            : `<p class="muted" style="margin:0;">No feedback items in this inbox yet.</p>`
+        }
+      </div>
+    </div>`;
+}
+
+function wireAdminFeedbackInbox(root, prefix) {
+  const filterFn = () => {
+    const q = ($(`${prefix}-fb-search`)?.value || "").trim().toLowerCase();
+    const src = $(`${prefix}-fb-src`)?.value || "All";
+    const col = $(`${prefix}-fb-col`)?.value || "All";
+    const st = $(`${prefix}-fb-status-filter`)?.value || "All";
+    const cat = $(`${prefix}-fb-cat`)?.value || "All";
+    const prio = $(`${prefix}-fb-prio`)?.value || "All";
+    root.querySelectorAll(".fb-inbox-row").forEach((row) => {
+      const okQ = !q || (row.dataset.fbSearch || "").includes(q);
+      const okSrc = src === "All" || row.dataset.fbSrc === src;
+      const okCol = col === "All" || row.dataset.fbCol === col;
+      const okSt = st === "All" || row.dataset.fbSt === st;
+      const okCat = cat === "All" || (row.dataset.fbCats || "").split("|").includes(cat);
+      const okPrio = prio === "All" || row.dataset.fbPrio === prio;
+      row.classList.toggle("hidden", !(okQ && okSrc && okCol && okSt && okCat && okPrio));
+    });
   };
+  $(`${prefix}-fb-search`)?.addEventListener("input", filterFn);
+  $(`${prefix}-fb-src`)?.addEventListener("change", filterFn);
+  $(`${prefix}-fb-col`)?.addEventListener("change", filterFn);
+  $(`${prefix}-fb-status-filter`)?.addEventListener("change", filterFn);
+  $(`${prefix}-fb-cat`)?.addEventListener("change", filterFn);
+  $(`${prefix}-fb-prio`)?.addEventListener("change", filterFn);
+
+  root.querySelectorAll("[data-fb-save]").forEach((btn) => {
+    btn.onclick = async () => {
+      const fid = Number(btn.dataset.fbSave);
+      const status = root.querySelector(`[data-fb-status="${fid}"]`)?.value || "Under Review";
+      const admin_response = root.querySelector(`[data-fb-resp="${fid}"]`)?.value || "";
+      try {
+        await api("/api/feedback/respond", "POST", { feedback_id: fid, status, admin_response });
+        showToast("Feedback status & response saved.");
+        await loadApp();
+      } catch (err) {
+        handleActionError(err);
+      }
+    };
+  });
+}
+
+/* ---------------- PENDING APPROVAL SANCTUARY & REAL-TIME SYNC ---------------- */
+function renderPendingApproval() {
+  const { user, campus_info } = state.data;
+  const el = $("view-pending-approval");
+  if (!el) return;
+
+  const isAdmin = user.role === "college_admin";
+  const st = isAdmin ? (user.real_campus_status || user.campus_status) : (user.real_verification_status || user.verification_status);
+  const isRejected = st === "rejected" || st === "suspended";
+  const campusName = user.real_campus_name || campus_info?.name || user.campus_name || "Your College";
+
+  // If approved while viewing Pending Approval, show immediate ready state
+  if (!isUserPendingApproval(user)) {
+    el.innerHTML = `
+      <div class="pending-sanctuary-wrap">
+        <div class="pending-sanctuary-card" style="text-align:center;">
+          <span class="badge badge-sage">Approved</span>
+          <h2 style="margin:12px 0 8px;">${isAdmin ? "Your campus is approved!" : "You're officially in!"}</h2>
+          <p class="muted" style="max-width:520px; margin:0 auto 18px;">
+            ${isAdmin ? "Your institution verification is complete. Your College Admin Console is ready." : `Your request to join ${esc(campusName)} has been approved. Welcome to your campus community!`}
+          </p>
+          <button id="pending-enter-real-btn" class="btn btn-primary" type="button">${isAdmin ? "Enter College Dashboard" : "Enter My College"} &rarr;</button>
+        </div>
+      </div>`;
+    $("pending-enter-real-btn").onclick = async () => {
+      await api("/api/approval-welcome/ack", "POST", { exit_demo: true }).catch(() => {});
+      await loadApp({ resetView: true, pushRoute: true });
+    };
+    return;
+  }
+
+  const heading = isRejected
+    ? (isAdmin ? "Campus Verification Update" : "Campus Join Request Declined")
+    : (isAdmin ? "Your campus is almost ready!" : "You're almost there!");
+
+  const desc = isRejected
+    ? (isAdmin
+        ? `Your institution application for ${esc(campusName)} was not approved at this time. Contact Platform Support via Feedback & Help for details.`
+        : `Your request to join ${esc(campusName)} was declined by the College Administrator. You can switch your college in Privacy & Settings or contact your campus office.`)
+    : (isAdmin
+        ? "Your college registration is awaiting verification and approval. Once approved, you'll be able to manage your campus community and access your college dashboard."
+        : "Your request to join your college has been submitted successfully. Your college administrator needs to approve your request before you can access your campus community.");
+
+  el.innerHTML = `
+    <div class="pending-sanctuary-wrap">
+      <div class="pending-sanctuary-card">
+        <div class="pending-hero-row">
+          <div style="flex:1; min-width:260px;">
+            <span class="pending-pulse-badge ${isRejected ? "rejected" : ""}">
+              ${isRejected ? "" : `<span class="pending-pulse-dot" aria-hidden="true"></span>`}
+              ${isRejected ? (isAdmin ? "Verification Declined" : "Request Declined") : (isAdmin ? "Verification in Progress" : "Pending College Admin Approval")}
+            </span>
+            <h2 style="margin:14px 0 8px; font-size:1.7rem;">${heading}</h2>
+            <p class="muted" style="line-height:1.65; margin:0;">${desc}</p>
+          </div>
+          <div class="scene-svg-stage" style="width:120px; height:120px;" aria-hidden="true">
+            <svg viewBox="0 0 120 120" fill="none">
+              <circle cx="60" cy="60" r="52" fill="#FAEBE4" stroke="#E5C2B2" stroke-width="2"/>
+              <path d="M60 32C47 32 37 42.5 37 56C37 70 49 81 60 84C71 81 83 70 83 56C83 42.5 73 32 60 32Z" fill="#D98B70" fill-opacity="0.22" stroke="#94442C" stroke-width="2.2"/>
+              <path d="M60 44V62L70 68" stroke="#3D302A" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="pending-detail-grid">
+          <div class="pending-detail-item">
+            <span>${isAdmin ? "Registered Institution" : "Requested College"}</span>
+            <strong>${esc(campusName)}</strong>
+          </div>
+          <div class="pending-detail-item">
+            <span>Account</span>
+            <strong>${esc(user.display_name)} (@${esc(user.username)})</strong>
+          </div>
+          <div class="pending-detail-item">
+            <span>Submitted</span>
+            <strong>${esc(user.created_at || "Recently")}</strong>
+          </div>
+          <div class="pending-detail-item">
+            <span>Real-Time Updates</span>
+            <strong>${isRejected ? "Action required" : "Auto-updates when approved"}</strong>
+          </div>
+        </div>
+
+        <div class="info-pill-box" style="margin-bottom:18px;">
+          ${isRejected
+            ? `<strong>Next steps:</strong> Open <strong>Privacy &amp; Settings</strong> to choose another college, or message an administrator via <strong>Feedback &amp; Help</strong>.`
+            : `<strong>You don't have to wait on an empty screen:</strong> Explore our realistic <strong>Demo College</strong> right now, or use <strong>Private Reflection</strong> anytime. We'll notify you automatically the moment you're approved.`}
+        </div>
+
+        <div class="action-group" style="flex-wrap:wrap; gap:10px;">
+          <button id="pending-explore-demo-btn" class="btn btn-primary" type="button">Explore Demo College &rarr;</button>
+          ${!isAdmin ? `<button class="btn btn-soft" data-goto="reflect" type="button">Open Private Reflection</button>` : ""}
+          <button class="btn btn-outline" data-goto="settings" type="button">Privacy &amp; Settings</button>
+          <button class="btn btn-ghost" data-goto="feedback" type="button">Feedback &amp; Help</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  $("pending-explore-demo-btn").onclick = async () => {
+    const btn = $("pending-explore-demo-btn");
+    setButtonLoading(btn, true, "Entering Demo College...");
+    try {
+      await api("/api/demo-explore/enter", "POST", {});
+      await loadApp({ resetView: true, targetView: "home", pushRoute: true });
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      setButtonLoading(btn, false);
+    }
+  };
+}
+
+function checkApprovalWelcome(data) {
+  if (!data?.approval_welcome_pending || !data?.user) return;
+  if (state.welcomeShownThisSession) return;
+  // If user is browsing Demo College, show non-intrusive toast/banner instead of interrupting modal
+  if (data.demo_explorer) {
+    if (!state.demoApprovalNotified) {
+      state.demoApprovalNotified = true;
+      showToast("🎉 Your college request was approved! Click 'Enter My College' in the top banner whenever you're ready.");
+    }
+    return;
+  }
+  state.welcomeShownThisSession = true;
+  const isAdmin = data.user.role === "college_admin";
+  $("welcome-modal-eyebrow").textContent = isAdmin ? "Institution Verified" : "Campus Access Approved";
+  $("welcome-modal-title").textContent = isAdmin ? "Your campus is approved!" : "You're officially in!";
+  $("welcome-modal-desc").textContent = isAdmin
+    ? `Platform verification for ${data.user.real_campus_name || "your college"} is complete. Welcome to your College Admin Console!`
+    : "Your college has approved your request. Welcome to your campus community!";
+  $("welcome-modal-enter").textContent = isAdmin ? "Enter College Dashboard →" : "Enter My College →";
+  $("approval-welcome-modal")?.classList.remove("hidden");
+}
+
+let realtimeSource = null;
+let realtimePollTimer = null;
+let realtimeReconnectTimer = null;
+let realtimeSyncBusy = false;
+let syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("mindspace_sync") : null;
+
+if (syncChannel) {
+  syncChannel.onmessage = (ev) => {
+    if (ev?.data?.type === "sync" && state.data?.authenticated) {
+      silentSyncApp("cross-tab");
+    }
+  };
+}
+
+function stopRealtimeSync() {
+  if (realtimeSource) {
+    realtimeSource.close();
+    realtimeSource = null;
+  }
+  if (realtimePollTimer) {
+    clearInterval(realtimePollTimer);
+    realtimePollTimer = null;
+  }
+  if (realtimeReconnectTimer) {
+    clearTimeout(realtimeReconnectTimer);
+    realtimeReconnectTimer = null;
+  }
+}
+
+function isUserInteractingOrModalOpen() {
+  const active = document.activeElement;
+  if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && active.id !== "settings-search-input") {
+    return true;
+  }
+  return Boolean(document.querySelector(".modal-backdrop:not(.hidden)"));
+}
+
+async function silentSyncApp(reason = "sync") {
+  if (realtimeSyncBusy || !state.data?.authenticated) return;
+  realtimeSyncBusy = true;
+  try {
+    const prevSig = state.lastSyncSig;
+    const prevUserStatus = state.data?.user?.real_verification_status || state.data?.user?.verification_status;
+    const prevCampusStatus = state.data?.user?.real_campus_status || state.data?.user?.campus_status;
+    const newData = await api("/api/bootstrap");
+    if (!newData?.authenticated) return;
+    state.lastSyncSig = newData.sync_sig || prevSig;
+    state.data = newData;
+
+    const newUser = newData.user;
+    const newUserStatus = newUser.real_verification_status || newUser.verification_status;
+    const newCampusStatus = newUser.real_campus_status || newUser.campus_status;
+
+    // Update lightweight header/badges immediately without disturbing scroll/inputs
+    const unreadAnn = Number(newData.unread_announcements_count || 0);
+    if ($("nav-ann-badge")) {
+      $("nav-ann-badge").textContent = String(unreadAnn);
+      $("nav-ann-badge").classList.toggle("hidden", unreadAnn <= 0);
+    }
+    $("nav-college-admin")?.classList.toggle("hidden", newUser.role !== "college_admin" || Boolean(newData.demo_explorer) || isPendingCollegeAdmin(newUser));
+    updateNotificationsUI();
+
+    if ($("demo-explorer-banner") && newData.demo_explorer) {
+      const isNowApproved = !isUserPendingApproval(newUser);
+      $("demo-explorer-title").textContent = isNowApproved
+        ? `🎉 ${newUser.real_campus_name || "Your campus"} approved your access!`
+        : "Exploring Demo College (Read-Only Sample)";
+      $("demo-explorer-enter-real")?.classList.toggle("hidden", !isNowApproved);
+      $("demo-explorer-exit")?.classList.toggle("hidden", isNowApproved);
+    }
+
+    // Notify on approval/rejection transitions
+    if (prevUserStatus === "pending_approval" && newUserStatus === "verified") {
+      checkApprovalWelcome(newData);
+    } else if (prevCampusStatus === "pending_verification" && newCampusStatus === "approved") {
+      checkApprovalWelcome(newData);
+    } else if ((prevUserStatus === "pending_approval" && newUserStatus === "rejected") || (prevCampusStatus === "pending_verification" && newCampusStatus === "rejected")) {
+      showToast("Your request status was updated. Check your Pending Approval screen for details.");
+    }
+
+    // Re-render current view non-destructively (preserving scroll) ONLY if user isn't typing/in a modal
+    if (!isUserInteractingOrModalOpen()) {
+      const savedScroll = window.scrollY;
+      renderActiveView();
+      window.scrollTo(0, savedScroll);
+      requestAnimationFrame(() => window.scrollTo(0, savedScroll));
+    } else {
+      state.pendingUiRefresh = true;
+    }
+  } catch {
+    // Silent background sync error; retry on next event/poll
+  } finally {
+    realtimeSyncBusy = false;
+  }
+}
+
+function startPollingFallback() {
+  if (realtimePollTimer) return;
+  realtimePollTimer = setInterval(async () => {
+    if (!state.data?.authenticated || document.hidden) return;
+    try {
+      const st = await api("/api/sync-state");
+      if (st?.sync_sig && st.sync_sig !== state.lastSyncSig) {
+        await silentSyncApp("poll");
+      }
+    } catch {
+      // ignore transient network error
+    }
+  }, 5000);
+}
+
+function initRealtimeSync(initialSig = "") {
+  if (initialSig) state.lastSyncSig = initialSig;
+  if (!state.data?.authenticated) return;
+  if (realtimeSource || typeof EventSource === "undefined") {
+    if (typeof EventSource === "undefined") startPollingFallback();
+    return;
+  }
+  try {
+    realtimeSource = new EventSource("/api/events");
+    realtimeSource.addEventListener("connected", (ev) => {
+      if (realtimePollTimer) {
+        clearInterval(realtimePollTimer);
+        realtimePollTimer = null;
+      }
+      try {
+        const d = JSON.parse(ev.data || "{}");
+        if (d.sync_sig && state.lastSyncSig && d.sync_sig !== state.lastSyncSig) {
+          silentSyncApp("sse-reconnect");
+        }
+      } catch {
+        // ignore
+      }
+    });
+    realtimeSource.addEventListener("sync", (ev) => {
+      try {
+        const d = JSON.parse(ev.data || "{}");
+        silentSyncApp(d.reason || "sse");
+      } catch {
+        silentSyncApp("sse");
+      }
+    });
+    realtimeSource.onerror = () => {
+      if (realtimeSource) {
+        realtimeSource.close();
+        realtimeSource = null;
+      }
+      startPollingFallback();
+      if (!realtimeReconnectTimer) {
+        realtimeReconnectTimer = setTimeout(() => {
+          realtimeReconnectTimer = null;
+          if (state.data?.authenticated) initRealtimeSync();
+        }, 12000);
+      }
+    };
+  } catch {
+    startPollingFallback();
+  }
+}
+
+/* ---------------- COLLEGE ADMIN CONSOLE ---------------- */
+function renderCollegeAdmin() {
+  const { user, campus_info, college_admin_data, campus_announcements, campus_events } = state.data;
+  const el = $("view-college-admin");
+  if (!el) return;
+  if (user.role !== "college_admin" || !college_admin_data) {
+    el.innerHTML = `<div class="card"><p class="muted">College Administrator privileges required for this view.</p></div>`;
+    return;
+  }
+  const c = college_admin_data.campus || campus_info || {};
+  const stats = college_admin_data.stats || {};
+  const reports = college_admin_data.reports || [];
+  const members = college_admin_data.members || [];
+  const pendingReqs = college_admin_data.pending_requests || [];
+  const anns = campus_announcements || [];
+  const evs = campus_events || [];
+  const isApproved = c.status === "approved";
+
+  el.innerHTML = `
+    <div class="page-hero-scene tone-blue" style="margin-bottom:16px;">
+      <div class="scene-row">
+        <div class="scene-copy">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+            ${c.logo_url ? `<img src="${esc(c.logo_url)}" alt="${esc(c.name)} crest" class="campus-crest-img" />` : ""}
+            <span class="eyebrow eyebrow-blue" style="margin:0;">College Administration Console</span>
+            <span class="status-pill status-${esc(c.status || "approved")}">${esc(String(c.status || "approved").replaceAll("_", " "))}</span>
+          </div>
+          <h2 style="margin-bottom:4px;">${esc(c.name || user.campus_name)}</h2>
+          <p class="muted" style="margin:0;">${esc(c.city || "India")} &bull; Domain: <strong>@${esc(c.domain || "not-set")}</strong> &bull; Privacy Firewall Active (Private Reflections &amp; Mood Histories remain completely inaccessible).</p>
+        </div>
+      </div>
+    </div>
+
+    ${
+      !isApproved
+        ? `<div class="info-pill-box" style="margin-bottom:16px;">
+             <strong>Institution Verification ${esc(String(c.status).replaceAll("_", " "))}:</strong>
+             Official campus announcements &amp; events publish once a Platform Admin approves your campus profile (${esc(c.verification_note || "Awaiting verification")}).
+             <strong>Meanwhile, you can already approve student join requests and moderate or edit/delete content in your college.</strong>
+           </div>`
+        : ""
+    }
+
+    <div class="card ${pendingReqs.length ? "join-req-highlight" : ""}" style="margin-bottom:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+        <div>
+          <h3 style="margin:0;">Student Campus Join Requests</h3>
+          <p class="tiny-note" style="margin:2px 0 0;">Approve students joining <strong>${esc(c.name || "this college")}</strong> so they can post, comment, and join campus circles.</p>
+        </div>
+        <span class="badge ${pendingReqs.length ? "badge-terra" : "badge-sage"}">${pendingReqs.length} Pending</span>
+      </div>
+      <div class="stack">
+        ${
+          pendingReqs.length
+            ? pendingReqs.map((m) => `
+                <div class="member-row-card" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                  <div>
+                    <strong>${esc(m.display_name)}</strong> <span class="muted">@${esc(m.username)}</span>
+                    <div class="muted" style="font-size:0.81rem;">
+                      ${m.email ? `${esc(m.email)} &bull; ` : ""}Requested: ${esc(m.created_at || "")}${m.requested_role ? ` &bull; Also requested ${esc(m.requested_role)}` : ""}
+                    </div>
+                  </div>
+                  <div class="action-group">
+                    <button type="button" class="btn btn-primary btn-sm" data-ca-mem="${m.id}" data-mem-act="verify">Approve Student</button>
+                    ${m.requested_role ? `<button type="button" class="btn btn-outline btn-sm" data-ca-mem="${m.id}" data-mem-act="approve_coordinator">Approve ${esc(m.requested_role)}</button>` : ""}
+                    <button type="button" class="btn btn-terra-outline btn-sm" data-ca-mem="${m.id}" data-mem-act="decline">Decline</button>
+                  </div>
+                </div>`).join("")
+            : `<p class="muted" style="margin:0;">No pending student join requests right now.</p>`
+        }
+      </div>
+    </div>
+
+    <div class="admin-kpi-grid">
+      <div class="admin-kpi-card"><strong>${stats.members_count || 0}</strong><span>Campus Accounts</span></div>
+      <div class="admin-kpi-card"><strong>${stats.pending_join_requests || 0}</strong><span>Pending Join Requests</span></div>
+      <div class="admin-kpi-card"><strong>${stats.posts_count || 0}</strong><span>Community Posts</span></div>
+      <div class="admin-kpi-card"><strong>${stats.pending_reports || 0}</strong><span>Pending Moderation</span></div>
+    </div>
+
+    <div class="split-main">
+      <div class="stack">
+        <div class="card">
+          <h3>Publish Official Campus Announcement</h3>
+          <form id="ca-ann-form" class="stack" style="margin-top:8px;">
+            <div class="row-2">
+              <div class="field">
+                <label for="ca-ann-title">Headline</label>
+                <input id="ca-ann-title" type="text" placeholder="e.g., Mid-sem quiet study hours extended" required maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="ca-ann-cat">Category</label>
+                <select id="ca-ann-cat">
+                  <option value="Announcement">Announcement</option>
+                  <option value="Wellbeing Update">Wellbeing Update</option>
+                  <option value="Workshop">Workshop</option>
+                  <option value="Support Notice">Support Notice</option>
+                </select>
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="ca-ann-prio">Priority</label>
+                <select id="ca-ann-prio">
+                  <option value="Normal">Normal</option>
+                  <option value="Important">Important</option>
+                  <option value="Urgent">Urgent</option>
+                </select>
+              </div>
+              <div class="field" style="justify-content:flex-end;">
+                <label class="toggle-row" style="margin:0;"><input id="ca-ann-pin" type="checkbox" /><span>Pin to top</span></label>
+              </div>
+            </div>
+            <div class="field">
+              <label for="ca-ann-body">Details</label>
+              <textarea id="ca-ann-body" rows="2" required maxlength="800" placeholder="Share official timings, room numbers, or calm wellbeing updates..."></textarea>
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit" ${isApproved ? "" : "disabled"}>Publish Announcement</button>
+          </form>
+
+          <div class="stack" style="margin-top:14px;">
+            ${
+              anns.length
+                ? anns.map((a) => `
+                    <div class="announcement-strip" style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+                      <div>
+                        <span class="badge">${esc(a.category)}</span> ${a.is_pinned ? `<span class="badge badge-terra">Pinned</span>` : ""}
+                        <strong style="display:block; margin-top:4px;">${esc(a.title)}</strong>
+                        <p class="muted" style="font-size:0.84rem; margin:2px 0 0;">${esc(a.body)}</p>
+                      </div>
+                      <button type="button" class="btn btn-ghost btn-sm" data-del-ca-ann="${a.id}">Delete</button>
+                    </div>`).join("")
+                : `<p class="muted">No announcements published yet.</p>`
+            }
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Create Campus Event or Activity</h3>
+          <form id="ca-ev-form" class="stack" style="margin-top:8px;">
+            <div class="row-2">
+              <div class="field">
+                <label for="ca-ev-title">Event Title</label>
+                <input id="ca-ev-title" type="text" placeholder="e.g., Courtyard Sunset Sketch" required maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="ca-ev-cat">Category</label>
+                <select id="ca-ev-cat">
+                  <option value="Student Event">Student Event</option>
+                  <option value="Mindfulness Session">Mindfulness Session</option>
+                  <option value="Peer Circle">Peer Circle</option>
+                  <option value="Campus Walk">Campus Walk</option>
+                  <option value="Creative Break">Creative Break</option>
+                </select>
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="ca-ev-when">Date &amp; Time</label>
+                <input id="ca-ev-when" type="text" placeholder="e.g., Friday • 5:30 PM" required maxlength="60" />
+              </div>
+              <div class="field">
+                <label for="ca-ev-loc">Location on Campus</label>
+                <input id="ca-ev-loc" type="text" placeholder="e.g., Central Courtyard" required maxlength="80" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="ca-ev-desc">Short Description</label>
+              <textarea id="ca-ev-desc" rows="2" required maxlength="400" placeholder="Welcoming details—no pressure to speak or perform."></textarea>
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit" ${isApproved ? "" : "disabled"}>Publish Campus Event</button>
+          </form>
+
+          <div class="stack" style="margin-top:14px;">
+            ${
+              evs.length
+                ? evs.map((ev) => `
+                    <div class="event-card" style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+                      <div>
+                        <span class="badge badge-honey">${esc(ev.category)}</span> &bull; <span class="tiny-note" style="margin:0;">${esc(ev.event_date)} &bull; ${esc(ev.location)}</span>
+                        <strong style="display:block; margin-top:4px;">${esc(ev.title)}</strong>
+                        <p class="muted" style="font-size:0.83rem; margin:2px 0;">${esc(ev.description)}</p>
+                        <span class="tiny-note" style="margin:0;">${ev.rsvp_count || 0} student RSVPs</span>
+                      </div>
+                      <button type="button" class="btn btn-ghost btn-sm" data-del-ca-ev="${ev.id}">Remove</button>
+                    </div>`).join("")
+                : `<p class="muted">No campus events scheduled yet.</p>`
+            }
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Campus Moderation Queue (Scoped to ${esc(c.name)})</h3>
+          <p class="tiny-note" style="margin-top:0;">Review reported posts or anonymous threads inside your institution only. Student private reflections are never accessible here.</p>
+          <div class="stack" style="margin-top:10px;">
+            ${
+              reports.length
+                ? reports.map((r) => `
+                    <div class="report-item-card">
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                        <span><span class="badge">${esc(r.content_type)}</span> &bull; <span class="status-pill status-${esc(r.status)}">${esc(r.status.replaceAll("_", " "))}</span></span>
+                        <span class="tiny-note" style="margin:0;">${esc(r.created_at)}</span>
+                      </div>
+                      <strong style="display:block; font-size:0.93rem;">${esc(r.snippet_title || "Reported entry")}</strong>
+                      <p class="muted" style="font-size:0.84rem; margin:3px 0;">Reason: ${esc(r.reason)}${r.snippet_body ? ` &bull; "${esc(r.snippet_body)}..."` : ""}</p>
+                      ${
+                        r.status === "pending"
+                          ? `<div class="action-group" style="margin-top:8px;">
+                               <button type="button" class="btn btn-terra-outline btn-sm" data-ca-mod="${r.id}" data-mod-act="hide">Hide Content</button>
+                               <button type="button" class="btn btn-outline btn-sm" data-ca-mod="${r.id}" data-mod-act="dismiss">Dismiss Report</button>
+                             </div>`
+                          : `<span class="tiny-note" style="margin:0;">Handled: ${esc(r.resolution_note || r.status)}</span>`
+                      }
+                    </div>`).join("")
+                : `<p class="muted">Zero moderation reports in your campus space right now.</p>`
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="card-blue">
+          <h3>Campus Profile, Logo &amp; Care Details</h3>
+          <form id="ca-profile-form" class="stack" style="margin-top:8px;">
+            <div class="field">
+              <label for="ca-city">City</label>
+              <input id="ca-city" type="text" value="${esc(c.city || "")}" maxlength="50" />
+            </div>
+            <div class="field">
+              <label for="ca-website">Official Website</label>
+              <input id="ca-website" type="text" value="${esc(c.website || "")}" maxlength="180" />
+            </div>
+            <div class="field">
+              <label for="ca-logo-url">Logo Image URL or Upload</label>
+              <input id="ca-logo-url" type="text" value="${esc(c.logo_url || "")}" placeholder="/assets/pw_logo.jpg or https://..." />
+              <input id="ca-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="font-size:0.78rem; margin-top:4px;" />
+            </div>
+            <div class="field">
+              <label for="ca-desc">Institution Overview</label>
+              <textarea id="ca-desc" rows="2" maxlength="380">${esc(c.description || "")}</textarea>
+            </div>
+            <div class="field">
+              <label for="ca-sup-email">Campus Support Email</label>
+              <input id="ca-sup-email" type="email" value="${esc(c.support_email || "")}" maxlength="120" />
+            </div>
+            <div class="field">
+              <label for="ca-sup-hours">Counselling / Care Desk Hours</label>
+              <input id="ca-sup-hours" type="text" value="${esc(c.support_hours || "")}" maxlength="80" />
+            </div>
+            <div class="field">
+              <label for="ca-sup-loc">Wellbeing Office Location</label>
+              <input id="ca-sup-loc" type="text" value="${esc(c.support_location || "")}" maxlength="100" />
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit">Update Institution Profile</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Campus Members &amp; Role Approvals</h3>
+          <div class="stack" style="margin-top:8px;">
+            ${
+              members.length
+                ? members.map((m) => `
+                    <div class="member-row-card">
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <strong>${esc(m.display_name)} <span class="muted" style="font-weight:400;">@${esc(m.username)}</span></strong>
+                        <span class="status-pill status-${esc(m.verification_status || "verified")}">${esc(String(m.verification_status || "verified").replaceAll("_", " "))}</span>
+                      </div>
+                      <div class="muted" style="font-size:0.8rem; margin:4px 0;">
+                        Role: <strong>${esc(m.role)}</strong>${m.requested_role ? ` (Requested: ${esc(m.requested_role)})` : ""}
+                      </div>
+                      <div class="action-group" style="margin-top:6px;">
+                        ${m.verification_status !== "verified" ? `<button type="button" class="btn btn-soft btn-sm" data-ca-mem="${m.id}" data-mem-act="verify">${m.verification_status === "rejected" ? "Re-Approve Student" : "Approve Student"}</button>` : ""}
+                        ${m.requested_role ? `<button type="button" class="btn btn-outline btn-sm" data-ca-mem="${m.id}" data-mem-act="approve_coordinator">Approve ${esc(m.requested_role)}</button>` : ""}
+                        ${m.role === "student" && m.verification_status !== "rejected" ? `<button type="button" class="btn btn-ghost btn-sm" data-ca-mem="${m.id}" data-mem-act="decline">Decline</button>` : ""}
+                        ${m.role === "student" ? `<button type="button" class="btn btn-ghost btn-sm" data-ca-mem="${m.id}" data-mem-act="set_wellness">Grant Wellness Role</button>` : ""}
+                      </div>
+                    </div>`).join("")
+                : `<p class="muted">No members registered in this college yet.</p>`
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+    ${renderAdminFeedbackInboxHtml(state.data.admin_feedback_inbox, "ca")}
+  `;
+
+  uploadedCaLogoDataUrl = "";
+  $("ca-logo-file")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 200 * 1024) {
+      showToast("Please pick an image smaller than 200 KB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      uploadedCaLogoDataUrl = String(reader.result || "");
+      $("ca-logo-url").value = "[Uploaded Image Selected]";
+    };
+    reader.readAsDataURL(file);
+  });
+
+  $("ca-ann-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pre = clientCheckModeration(`${$("ca-ann-title").value} ${$("ca-ann-body").value}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("ca-ann-body") });
+      return;
+    }
+    try {
+      await api("/api/college-admin/announcement", "POST", {
+        title: $("ca-ann-title").value,
+        category: $("ca-ann-cat").value,
+        priority: $("ca-ann-prio")?.value || "Normal",
+        body: $("ca-ann-body").value,
+        is_pinned: $("ca-ann-pin").checked,
+      });
+      showToast("Official announcement published.");
+      await loadApp();
+    } catch (err) {
+      handleActionError(err, $("ca-ann-body"));
+    }
+  });
+
+  el.querySelectorAll("[data-del-ca-ann]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("/api/college-admin/announcement/delete", "POST", { id: Number(btn.dataset.delCaAnn) });
+      showToast("Announcement removed.");
+      await loadApp();
+    };
+  });
+
+  $("ca-ev-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pre = clientCheckModeration(`${$("ca-ev-title").value} ${$("ca-ev-desc").value}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("ca-ev-desc") });
+      return;
+    }
+    try {
+      await api("/api/college-admin/event", "POST", {
+        title: $("ca-ev-title").value,
+        category: $("ca-ev-cat").value,
+        event_date: $("ca-ev-when").value,
+        location: $("ca-ev-loc").value,
+        description: $("ca-ev-desc").value,
+      });
+      showToast("Campus event published.");
+      await loadApp();
+    } catch (err) {
+      handleActionError(err, $("ca-ev-desc"));
+    }
+  });
+
+  el.querySelectorAll("[data-del-ca-ev]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("/api/college-admin/event/delete", "POST", { id: Number(btn.dataset.delCaEv) });
+      showToast("Campus event deleted.");
+      await loadApp();
+    };
+  });
+
+  $("ca-profile-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const urlFieldVal = $("ca-logo-url").value.trim();
+      const logoPayload = uploadedCaLogoDataUrl || (urlFieldVal === "[Uploaded Image Selected]" ? c.logo_url : urlFieldVal);
+      await api("/api/college-admin/profile", "POST", {
+        city: $("ca-city").value,
+        website: $("ca-website").value,
+        logo_url: logoPayload,
+        description: $("ca-desc").value,
+        support_email: $("ca-sup-email").value,
+        support_hours: $("ca-sup-hours").value,
+        support_location: $("ca-sup-loc").value,
+      });
+      showToast("Institution profile saved.");
+      await loadApp();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  el.querySelectorAll("[data-ca-mod]").forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        await api("/api/college-admin/moderate", "POST", {
+          report_id: Number(btn.dataset.caMod),
+          action: btn.dataset.modAct,
+          note: btn.dataset.modAct === "hide" ? "Hidden by College Admin" : "Reviewed & dismissed",
+        });
+        showToast("Moderation decision recorded.");
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  });
+
+  el.querySelectorAll("[data-ca-mem]").forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        await api("/api/college-admin/member-status", "POST", {
+          user_id: Number(btn.dataset.caMem),
+          action: btn.dataset.memAct,
+        });
+        showToast("Member status updated.");
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  });
+  wireAdminFeedbackInbox(el, "ca");
+}
+
+/* ---------------- PLATFORM ADMIN CONSOLE ---------------- */
+function renderPlatformAdmin() {
+  const { user, platform_admin_data } = state.data;
+  const el = $("view-platform-admin");
+  if (!el) return;
+  if (user.role !== "platform_admin" || !platform_admin_data) {
+    el.innerHTML = `<div class="card"><p class="muted">Platform Administrator privileges required for this view.</p></div>`;
+    return;
+  }
+  const stats = platform_admin_data.stats || {};
+  const campuses = platform_admin_data.campuses || [];
+  const reports = platform_admin_data.reports || [];
+  const pset = platform_admin_data.settings || {};
+
+  el.innerHTML = `
+    <div class="page-hero-scene tone-lavender" style="margin-bottom:16px;">
+      <div class="scene-row">
+        <div class="scene-copy">
+          <span class="eyebrow eyebrow-lavender">MindSpace Platform Governance</span>
+          <h2 style="margin-bottom:4px;">Multi-College Verification &amp; Safety Console</h2>
+          <p class="muted" style="margin:0;">Approve or suspend institutions cleanly without touching private student journals or mood histories.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="admin-kpi-grid">
+      <div class="admin-kpi-card"><strong>${stats.total_colleges || 0}</strong><span>Registered Institutions</span></div>
+      <div class="admin-kpi-card"><strong>${stats.approved_colleges || 0}</strong><span>Approved Active Spaces</span></div>
+      <div class="admin-kpi-card"><strong>${stats.pending_colleges || 0}</strong><span>Pending Verification</span></div>
+      <div class="admin-kpi-card"><strong>${stats.total_accounts || 0}</strong><span>Total Accounts</span></div>
+    </div>
+
+    <div class="split-main">
+      <div class="stack">
+        <div class="card">
+          <h3>College Onboarding &amp; Verification Queue</h3>
+          <div class="stack" style="margin-top:10px;">
+            ${campuses
+              .map(
+                (cm) => `
+              <div class="college-app-card">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+                  <div>
+                    <strong style="font-size:1.02rem; color:var(--cocoa-deep);">${esc(cm.name)}</strong>
+                    <div class="muted" style="font-size:0.82rem;">${esc(cm.city || "India")} &bull; Domain: <strong>@${esc(cm.domain || "not-set")}</strong> &bull; ${cm.members_count || 0} accounts</div>
+                  </div>
+                  <span class="status-pill status-${esc(cm.status)}">${esc(String(cm.status).replaceAll("_", " "))}</span>
+                </div>
+                <p class="muted" style="font-size:0.84rem; margin:4px 0;">
+                  Admin Contact: <strong>${esc(cm.admin_contact_name || "Pending")}</strong> (${esc(cm.admin_contact_email || "—")}) &bull; ${esc(cm.admin_contact_designation || "")}
+                </p>
+                ${cm.verification_note ? `<p class="tiny-note" style="margin:0 0 8px;">${esc(cm.verification_note)}</p>` : ""}
+                <div class="action-group">
+                  ${cm.status !== "approved" ? `<button type="button" class="btn btn-primary btn-sm" data-pa-col="${cm.id}" data-pa-dec="approved">Approve Campus</button>` : ""}
+                  ${cm.status !== "suspended" ? `<button type="button" class="btn btn-terra-outline btn-sm" data-pa-col="${cm.id}" data-pa-dec="suspended">Suspend</button>` : ""}
+                  ${cm.status === "pending_verification" ? `<button type="button" class="btn btn-outline btn-sm" data-pa-col="${cm.id}" data-pa-dec="rejected">Reject</button>` : ""}
+                </div>
+              </div>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Platform-Wide Moderation Reports</h3>
+          <div class="stack" style="margin-top:10px;">
+            ${
+              reports.length
+                ? reports.map((r) => `
+                    <div class="report-item-card">
+                      <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                        <span><span class="badge">${esc(r.campus_name)}</span> &bull; <span class="badge">${esc(r.content_type)}</span></span>
+                        <span class="status-pill status-${esc(r.status)}">${esc(r.status.replaceAll("_", " "))}</span>
+                      </div>
+                      <strong style="display:block;">${esc(r.snippet_title || "Flagged item")}</strong>
+                      <p class="muted" style="font-size:0.84rem; margin:3px 0;">Reason: ${esc(r.reason)}</p>
+                      ${
+                        r.status === "pending"
+                          ? `<div class="action-group" style="margin-top:6px;">
+                               <button type="button" class="btn btn-terra-outline btn-sm" data-pa-mod="${r.id}" data-mod-act="hide">Hide Content</button>
+                               <button type="button" class="btn btn-outline btn-sm" data-pa-mod="${r.id}" data-mod-act="dismiss">Dismiss</button>
+                             </div>`
+                          : ""
+                      }
+                    </div>`).join("")
+                : `<p class="muted">Zero unresolved moderation escalations across MindSpace.</p>`
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="stack" style="align-self:start;">
+        <div class="card-lavender">
+          <h3>Platform Settings &amp; Safeguards</h3>
+          <form id="pa-settings-form" class="stack" style="margin-top:10px;">
+            <label class="toggle-row">
+              <input id="pa-req-approval" type="checkbox" ${pset.require_college_approval !== "false" ? "checked" : ""} />
+              <span>Require Platform Admin approval before newly onboarded colleges go public</span>
+            </label>
+            <label class="toggle-row">
+              <input id="pa-open-signup" type="checkbox" ${pset.allow_open_student_signup !== "false" ? "checked" : ""} />
+              <span>Allow students to join approved colleges when off-domain email needs verification</span>
+            </label>
+            <div class="field">
+              <label for="pa-banner-txt">Verified Global Crisis Helpline Banner</label>
+              <input id="pa-banner-txt" type="text" value="${esc(pset.crisis_helpline_banner || "Tele-MANAS 14416 (24x7) • Kiran 1800-599-0019")}" maxlength="180" />
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit">Save Platform Settings</button>
+          </form>
+        </div>
+
+        <div class="card-blue">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <h3 style="margin:0;">Live AI Reflection Engine</h3>
+            <span class="status-pill ${state.data.ai_status?.configured ? "status-approved" : "status-pending"}">${esc(state.data.ai_status?.label || "Offline Adaptive")}</span>
+          </div>
+          <p class="tiny-note" style="margin-top:0;">
+            Connect a free <strong>Google Gemini</strong> (<code>aistudio.google.com</code>), <strong>Groq</strong> (<code>console.groq.com</code>), <strong>OpenAI</strong> key, or local <strong>Ollama</strong> model so Private Reflection talks naturally like a real conversational AI. Saved only to gitignored <code>.env</code> locally.
+          </p>
+          <form id="pa-ai-form" class="stack" style="margin-top:8px;">
+            <div class="field">
+              <label for="pa-ai-prov">AI Provider</label>
+              <select id="pa-ai-prov">
+                <option value="gemini" ${state.data.ai_status?.provider === "gemini" ? "selected" : ""}>Google Gemini (gemini-2.5-flash)</option>
+                <option value="groq" ${state.data.ai_status?.provider === "groq" ? "selected" : ""}>Groq Llama 3.3 70B (Free Fast API)</option>
+                <option value="openai" ${state.data.ai_status?.provider === "openai" ? "selected" : ""}>OpenAI / OpenRouter</option>
+                <option value="ollama" ${state.data.ai_status?.provider === "ollama" ? "selected" : ""}>Local Ollama (Private On-Device)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pa-ai-key">API Key (or Ollama Model Name)</label>
+              <input id="pa-ai-key" type="password" placeholder="${state.data.ai_status?.masked_key ? `Current key: ${esc(state.data.ai_status.masked_key)}` : "Paste API key here..."}" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="pa-ai-model">Model Override (optional)</label>
+              <input id="pa-ai-model" type="text" placeholder="e.g., gemini-2.5-flash or llama-3.3-70b-versatile" value="${esc(state.data.ai_status?.configured ? state.data.ai_status.model : "")}" />
+            </div>
+            <div class="action-group">
+              <button class="btn btn-primary btn-sm" type="submit">Save AI Config</button>
+              <button id="pa-ai-test-btn" class="btn btn-soft btn-sm" type="button">Test Live AI Connection</button>
+            </div>
+            <div id="pa-ai-test-out" class="tiny-note hidden" style="margin-top:4px;"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+    ${renderAdminFeedbackInboxHtml(state.data.admin_feedback_inbox, "pa")}
+  `;
+
+  el.querySelectorAll("[data-pa-col]").forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        await api("/api/platform-admin/college-decision", "POST", {
+          campus_id: Number(btn.dataset.paCol),
+          decision: btn.dataset.paDec,
+        });
+        showToast(`Institution marked ${btn.dataset.paDec}.`);
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  });
+
+  el.querySelectorAll("[data-pa-mod]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("/api/platform-admin/moderate", "POST", {
+        report_id: Number(btn.dataset.paMod),
+        action: btn.dataset.modAct,
+      });
+      showToast("Platform moderation updated.");
+      await loadApp();
+    };
+  });
+
+  $("pa-settings-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await api("/api/platform-admin/settings", "POST", {
+      require_college_approval: $("pa-req-approval").checked ? "true" : "false",
+      allow_open_student_signup: $("pa-open-signup").checked ? "true" : "false",
+      crisis_helpline_banner: $("pa-banner-txt").value,
+    });
+    showToast("Platform settings updated.");
+    await loadApp();
+  });
+
+  $("pa-ai-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api("/api/platform-admin/ai-config", "POST", {
+        provider: $("pa-ai-prov").value,
+        api_key: $("pa-ai-key").value.trim(),
+        model: $("pa-ai-model").value.trim(),
+      });
+      showToast(res.message || "AI provider updated.");
+      await loadApp();
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("pa-ai-test-btn")?.addEventListener("click", async () => {
+    const out = $("pa-ai-test-out");
+    if (out) {
+      out.textContent = "Testing live AI connection...";
+      out.classList.remove("hidden");
+    }
+    try {
+      const res = await api("/api/platform-admin/ai-test", "POST", {});
+      if (out) {
+        out.innerHTML = `<strong style="color:var(--sage-dark);">Connected (${esc(res.source)}):</strong> ${esc(res.sample_reply)}`;
+      }
+    } catch (err) {
+      if (out) {
+        out.innerHTML = `<strong style="color:var(--danger);">Not connected:</strong> ${esc(err.message)}`;
+      }
+    }
+  });
+  wireAdminFeedbackInbox(el, "pa");
 }
 
 /* ---------------- MODALS ---------------- */
@@ -2562,7 +5371,7 @@ function openOnboardingModal() {
   $("onb-interests").innerHTML = circles
     .map(
       (c) =>
-        `<button type="button" class="chip-toggle ${current.has(c.name) ? "selected" : ""}" data-int="${esc(c.name)}">${esc(c.name)}</button>`
+        `<button type="button" class="chip-toggle ${current.has(c.name) ? "selected" : ""}" data-int="${esc(c.name)}"><span class="onb-chip-ico" aria-hidden="true">${CIRCLE_ICONS[c.name] || ""}</span><span>${esc(c.name)}</span></button>`
     )
     .join("");
   $("onb-interests").querySelectorAll(".chip-toggle").forEach((b) => {
@@ -2577,46 +5386,57 @@ function openMoodModal() {
   $("mood-save-btn").disabled = true;
   $("mood-options").querySelectorAll(".mood-btn").forEach((b) => b.classList.remove("selected"));
   $("mood-modal").classList.remove("hidden");
-  if (!history.state?.modal) {
-    history.pushState({ view: state.activeView, modal: "mood" }, "", `#${state.activeView}`);
-  }
 }
 
 /* ---------------- GLOBAL EVENTS ---------------- */
 function bindEvents() {
-  $("tab-signin").onclick = () => {
-    state.authMode = "signin";
-    $("tab-signin").classList.add("active");
-    $("tab-register").classList.remove("active");
-    $("register-extra-wrap").classList.add("hidden");
-    $("auth-user-label").textContent = "Email or Username";
-    $("auth-username").placeholder = "e.g., abhijeet or you@college.edu";
-    $("auth-email").required = false;
-    $("auth-new-campus-name").required = false;
-    $("forgot-link-row").classList.remove("hidden");
-    $("auth-submit-btn").textContent = "Sign In to MindSpace";
-    $("auth-error").classList.add("hidden");
-  };
+  $("tab-signin").onclick = () => openAuthPortal("signin");
+  $("tab-register").onclick = () => openAuthPortal("register");
+  if ($("tab-onboard")) $("tab-onboard").onclick = () => openAuthPortal("onboard");
 
-  $("tab-register").onclick = () => {
-    state.authMode = "register";
-    $("tab-register").classList.add("active");
-    $("tab-signin").classList.remove("active");
-    $("register-extra-wrap").classList.remove("hidden");
-    $("auth-user-label").textContent = "Unique Username";
-    $("auth-username").placeholder = "e.g., quiet_cedar (letters, numbers, _)";
-    $("auth-email").required = true;
-    $("auth-new-campus-name").required = $("auth-campus").value === "__new__";
-    $("forgot-link-row").classList.add("hidden");
-    $("auth-submit-btn").textContent = "Create MindSpace Account";
-    $("auth-error").classList.add("hidden");
-  };
+  $("reg-campus-trigger")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const panel = $("reg-campus-panel");
+    if (!panel) return;
+    const opening = panel.classList.contains("hidden");
+    panel.classList.toggle("hidden", !opening);
+    $("reg-campus-trigger").setAttribute("aria-expanded", String(opening));
+    if (opening) {
+      if (state.data?.campuses) renderRegCampusDropdownList(state.data.campuses);
+      setTimeout(() => $("reg-campus-search")?.focus(), 20);
+    }
+  });
 
-  $("auth-campus").onchange = () => {
-    const isNew = $("auth-campus").value === "__new__";
-    $("new-campus-fields").classList.toggle("hidden", !isNew);
-    $("auth-new-campus-name").required = state.authMode === "register" && isNew;
-  };
+  $("reg-campus-panel")?.addEventListener("click", (e) => e.stopPropagation());
+
+  $("reg-campus-search")?.addEventListener("input", () => {
+    if (state.data?.campuses) renderRegCampusDropdownList(state.data.campuses);
+  });
+
+  $("reg-campus")?.addEventListener("change", () => {
+    updateRegCampusLabel();
+  });
+
+  $("landing-campus-filter")?.addEventListener("input", renderLandingCampuses);
+
+  $("co-logo-file")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 200 * 1024) {
+      showToast("Logo image should be smaller than 200 KB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      uploadedCoLogoDataUrl = String(reader.result || "");
+      const thumb = $("co-logo-preview");
+      if (thumb) {
+        thumb.src = uploadedCoLogoDataUrl;
+        thumb.classList.remove("hidden");
+      }
+    };
+    reader.readAsDataURL(file);
+  });
 
   const eyeSvgOpen = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
   const eyeSvgClosed = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
@@ -2632,9 +5452,26 @@ function bindEvents() {
       btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
     };
   };
-  bindPasswordEye("toggle-password-btn", "auth-password");
+  bindPasswordEye("toggle-signin-pwd", "signin-password");
+  bindPasswordEye("toggle-reg-pwd", "reg-password");
+  bindPasswordEye("toggle-reg-pwd2", "reg-confirm-password");
   bindPasswordEye("toggle-forgot-pwd1", "forgot-new-pwd");
   bindPasswordEye("toggle-forgot-pwd2", "forgot-confirm-pwd");
+
+  $("reg-password")?.addEventListener("input", (e) => {
+    const wrap = $("reg-pwd-strength");
+    if (wrap) wrap.classList.toggle("hidden", !e.target.value);
+    updatePasswordStrength(e.target.value, $("reg-pwd-strength-fill"), $("reg-pwd-strength-label"));
+  });
+
+  // Global [data-goto] delegation so buttons like "Platform Admin Console ->" work on every view
+  document.addEventListener("click", (e) => {
+    const gotoBtn = e.target instanceof Element ? e.target.closest("[data-goto]") : null;
+    if (gotoBtn && state.data?.authenticated) {
+      const dest = gotoBtn.dataset.goto;
+      if (dest) switchView(dest);
+    }
+  });
 
   let forgotState = { identifier: "", resetToken: "" };
   const resetForgotUI = () => {
@@ -2650,7 +5487,7 @@ function bindEvents() {
   };
   $("forgot-password-btn").onclick = () => {
     resetForgotUI();
-    $("forgot-identifier").value = $("auth-username").value.trim();
+    $("forgot-identifier").value = ($("signin-identifier")?.value || "").trim();
     $("auth-main-panel").classList.add("hidden");
     $("forgot-panel").classList.remove("hidden");
     $("forgot-identifier").focus();
@@ -2669,12 +5506,7 @@ function bindEvents() {
       $("forgot-req-form").classList.add("hidden");
       $("forgot-verify-form").classList.remove("hidden");
       $("forgot-sub").textContent = `Enter the 6-digit code sent to ${res.masked_email}.`;
-      if (res.demo_otp) {
-        $("forgot-demo-otp-box").innerHTML = `<strong>Local Inbox Preview:</strong> Your 6-digit code is <b style="letter-spacing:2px;">${esc(res.demo_otp)}</b> <span class="muted">(valid 10 min)</span>`;
-        $("forgot-demo-otp-box").classList.remove("hidden");
-      } else {
-        $("forgot-demo-otp-box").classList.add("hidden");
-      }
+      $("forgot-demo-otp-box").classList.add("hidden");
       $("forgot-otp").focus();
     } catch (err) {
       $("forgot-error").textContent = err.message;
@@ -2728,7 +5560,7 @@ function bindEvents() {
       $("auth-main-panel").classList.remove("hidden");
       resetForgotUI();
       showToast("Password updated! You are now signed in.");
-      await loadApp({ resetView: true });
+      await loadApp({ resetView: true, pushRoute: true });
     } catch (err) {
       $("forgot-error").textContent = err.message;
       $("forgot-error").classList.remove("hidden");
@@ -2738,91 +5570,264 @@ function bindEvents() {
     }
   };
 
-  $("auth-form").onsubmit = async (e) => {
+  // Sign In Form Handler (Bug #1 Fix: isolated inputs + case-insensitive email match)
+  $("signin-form").onsubmit = async (e) => {
     e.preventDefault();
     if (state.authBusy) return;
-    $("auth-error").classList.add("hidden");
-    const submitBtn = $("auth-submit-btn");
-    const ident = $("auth-username").value.trim();
-    const pwd = $("auth-password").value;
-    if (ident.length < 3) {
-      $("auth-error").textContent = "Please enter at least 3 characters for your username or email.";
-      $("auth-error").classList.remove("hidden");
-      return;
-    }
-    if (pwd.length < 4) {
-      $("auth-error").textContent = "Password must be at least 4 characters.";
-      $("auth-error").classList.remove("hidden");
-      return;
-    }
-    if (state.authMode === "register" && !$("auth-email").value.trim().includes("@")) {
-      $("auth-error").textContent = "Please enter a valid college or personal email address.";
-      $("auth-error").classList.remove("hidden");
+    $("signin-error").classList.add("hidden");
+    const submitBtn = $("signin-submit-btn");
+    const ident = $("signin-identifier").value.trim();
+    const pwd = $("signin-password").value;
+    if (ident.length < 3 || pwd.length < 4) {
+      $("signin-error").textContent = "Enter your email/username and password (4+ characters).";
+      $("signin-error").classList.remove("hidden");
       return;
     }
     state.authBusy = true;
-    setButtonLoading(
-      submitBtn,
-      true,
-      state.authMode === "register" ? "Creating account..." : "Signing in..."
-    );
+    setButtonLoading(submitBtn, true, "Signing in...");
     try {
-      const endpoint = state.authMode === "register" ? "/api/auth/register" : "/api/auth/login";
-      const campusVal = $("auth-campus")?.value;
-      const payload =
-        state.authMode === "register"
-          ? {
-              email: $("auth-email").value.trim(),
-              username: ident,
-              password: pwd,
-              display_name: $("auth-display").value,
-              role: $("auth-role")?.value || "student",
-              ...(campusVal === "__new__"
-                ? {
-                    new_campus_name: $("auth-new-campus-name").value.trim(),
-                    new_campus_city: $("auth-new-campus-city").value.trim(),
-                  }
-                : { campus_id: Number(campusVal || 1) }),
-            }
-          : {
-              identifier: ident,
-              password: pwd,
-            };
-      const authRes = await api(endpoint, "POST", payload);
-      if (!authRes?.authenticated) {
-        throw new Error("Could not establish your MindSpace session. Please try again.");
-      }
+      const authRes = await api("/api/auth/login", "POST", {
+        identifier: ident,
+        password: pwd,
+        remember_me: Boolean($("signin-remember")?.checked ?? true),
+      });
+      if (!authRes?.authenticated) throw new Error("Could not establish session.");
       state.leftAnonIds.clear();
       state.readNotifIds.clear();
-      showToast(state.authMode === "register" ? "Account created! Welcome to MindSpace." : "Signed in successfully.");
-      const data = await loadApp({ openMoodAfter: true, resetView: true });
-      if (data?.authenticated && data?.user) {
-        switchView("home", { pushHistory: false });
-      }
+      showToast("Signed in successfully.");
+      await loadApp({ openMoodAfter: true, resetView: true, targetView: authRes.landing_view || "home", pushRoute: true });
     } catch (err) {
       if (err.code === "account_not_found") {
-        const typed = $("auth-username").value.trim();
-        $("auth-error").innerHTML = `No account found with that email or username. <button id="go-create-from-err" type="button" style="background:none;border:none;color:var(--terra-dark);font-weight:700;text-decoration:underline;cursor:pointer;padding:0 2px;">Create an account</button>`;
+        $("signin-error").innerHTML = `${esc(err.message)} <button id="go-create-from-err" type="button" style="background:none;border:none;color:var(--terra-dark);font-weight:700;text-decoration:underline;cursor:pointer;padding:0 2px;">Create an account</button>`;
         $("go-create-from-err").onclick = () => {
-          $("tab-register").click();
-          if (typed.includes("@")) {
-            $("auth-email").value = typed;
-            $("auth-username").value = "";
-            $("auth-username").focus();
-          } else {
-            $("auth-username").value = typed;
-            $("auth-email").focus();
-          }
+          openAuthPortal("register");
+          if (ident.includes("@")) $("reg-email").value = ident;
+          else $("reg-username").value = ident;
         };
       } else {
-        $("auth-error").textContent = err.message;
+        $("signin-error").textContent = err.message;
       }
-      $("auth-error").classList.remove("hidden");
+      $("signin-error").classList.remove("hidden");
     } finally {
       state.authBusy = false;
       setButtonLoading(submitBtn, false);
     }
   };
+
+  const startOtpCountdown = (sec = 45) => {
+    if (state.otpTimer) clearInterval(state.otpTimer);
+    let left = Math.max(0, Number(sec) || 45);
+    const btn = $("verify-otp-resend-btn");
+    if (!btn) return;
+    const tick = () => {
+      if (left <= 0) {
+        clearInterval(state.otpTimer);
+        state.otpTimer = null;
+        btn.disabled = false;
+        btn.textContent = "Resend OTP";
+      } else {
+        btn.disabled = true;
+        btn.textContent = `Resend OTP (${left}s)`;
+        left -= 1;
+      }
+    };
+    tick();
+    state.otpTimer = setInterval(tick, 1000);
+  };
+
+  const showPendingOtpPanel = (res, rawEmail) => {
+    state.pendingReg = {
+      token: res.verification_token,
+      email: res.email || rawEmail,
+      maskedEmail: res.masked_email || rawEmail,
+    };
+    $("register-form").classList.add("hidden");
+    $("verify-otp-panel").classList.remove("hidden");
+    $("verify-otp-email").textContent = res.masked_email || rawEmail;
+    $("verify-otp-input").value = "";
+    $("verify-otp-error").classList.add("hidden");
+    $("verify-otp-demo-box").classList.add("hidden");
+    startOtpCountdown(res.cooldown_seconds || 45);
+    $("verify-otp-input")?.focus();
+  };
+
+  // Student Registration Form Handler (EMAIL -> OTP VERIFICATION -> ACCOUNT CREATION -> LOGIN)
+  $("register-form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (state.authBusy) return;
+    $("register-error").classList.add("hidden");
+    const submitBtn = $("register-submit-btn");
+    const fullName = ($("reg-fullname")?.value || "").trim();
+    const email = $("reg-email").value.trim();
+    const username = $("reg-username").value.trim();
+    const pwd = $("reg-password").value;
+    const confirmPwd = $("reg-confirm-password")?.value ?? pwd;
+    if (!email.includes("@")) {
+      $("register-error").textContent = "Please enter a valid email address.";
+      $("register-error").classList.remove("hidden");
+      return;
+    }
+    if (pwd.length < 4) {
+      $("register-error").textContent = "Password must be at least 4 characters.";
+      $("register-error").classList.remove("hidden");
+      return;
+    }
+    if (pwd !== confirmPwd) {
+      $("register-error").textContent = "Password and Confirm Password do not match.";
+      $("register-error").classList.remove("hidden");
+      return;
+    }
+    state.authBusy = true;
+    setButtonLoading(submitBtn, true, "Sending verification code...");
+    try {
+      const campusVal = $("reg-campus")?.value;
+      const payload = {
+        full_name: fullName,
+        email,
+        username,
+        password: pwd,
+        confirm_password: confirmPwd,
+        display_name: $("reg-display").value.trim() || fullName,
+        role: $("reg-role")?.value || "student",
+        ...(campusVal === "__new__"
+          ? {
+              new_campus_name: $("reg-new-campus-name").value.trim(),
+              new_campus_city: $("reg-new-campus-city").value.trim(),
+            }
+          : { campus_id: Number(campusVal || 1) }),
+      };
+      const regRes = await api("/api/auth/register", "POST", payload);
+      if (!regRes?.verification_token) throw new Error("Could not initiate email verification.");
+      showPendingOtpPanel(regRes, email);
+      showToast(`Verification code sent to ${regRes.masked_email || email}.`);
+    } catch (err) {
+      if (err?.code === "moderation_blocked") {
+        openSafetyShieldModal({ category: err.flaggedCategory, message: err.message, retryEl: $("reg-display") });
+      }
+      $("register-error").textContent = err.message;
+      $("register-error").classList.remove("hidden");
+    } finally {
+      state.authBusy = false;
+      setButtonLoading(submitBtn, false);
+    }
+  };
+
+  $("verify-otp-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (state.authBusy || !state.pendingReg?.token) return;
+    $("verify-otp-error").classList.add("hidden");
+    const btn = $("verify-otp-submit-btn");
+    state.authBusy = true;
+    setButtonLoading(btn, true, "Verifying...");
+    try {
+      const res = await api("/api/auth/register/verify", "POST", {
+        verification_token: state.pendingReg.token,
+        otp: $("verify-otp-input").value.trim(),
+      });
+      if (!res?.account_created) throw new Error("Email verification failed.");
+      if (state.otpTimer) {
+        clearInterval(state.otpTimer);
+        state.otpTimer = null;
+      }
+      const verifiedEmail = res.email || state.pendingReg.email;
+      state.pendingReg = null;
+      setAuthTab("signin");
+      if ($("signin-identifier")) $("signin-identifier").value = verifiedEmail;
+      if ($("signin-password")) $("signin-password").value = "";
+      $("signin-password")?.focus();
+      showToast(res.message || "Email verified and account created! Please sign in.");
+    } catch (err) {
+      $("verify-otp-error").textContent = err.message;
+      $("verify-otp-error").classList.remove("hidden");
+    } finally {
+      state.authBusy = false;
+      setButtonLoading(btn, false);
+    }
+  });
+
+  $("verify-otp-resend-btn")?.addEventListener("click", async () => {
+    if (!state.pendingReg?.token) return;
+    $("verify-otp-error").classList.add("hidden");
+    try {
+      const res = await api("/api/auth/register/resend", "POST", {
+        verification_token: state.pendingReg.token,
+      });
+      showPendingOtpPanel({ ...res, verification_token: state.pendingReg.token, email: state.pendingReg.email }, state.pendingReg.email);
+      showToast("A fresh 6-digit verification code has been sent.");
+    } catch (err) {
+      $("verify-otp-error").textContent = err.message;
+      $("verify-otp-error").classList.remove("hidden");
+    }
+  });
+
+  $("verify-otp-back-btn")?.addEventListener("click", () => {
+    if (state.otpTimer) {
+      clearInterval(state.otpTimer);
+      state.otpTimer = null;
+    }
+    $("verify-otp-panel").classList.add("hidden");
+    $("register-form").classList.remove("hidden");
+  });
+
+  // Institutional College Onboarding Handler
+  $("college-onboard-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (state.authBusy) return;
+    $("co-error").classList.add("hidden");
+    const submitBtn = $("co-submit-btn");
+    state.authBusy = true;
+    setButtonLoading(submitBtn, true, "Submitting application...");
+    try {
+      const payload = {
+        college_name: $("co-name").value.trim(),
+        city: $("co-city").value.trim(),
+        kind: $("co-kind").value.trim() || "College / University",
+        domain: $("co-domain").value.trim(),
+        website: $("co-website").value.trim(),
+        logo_url: uploadedCoLogoDataUrl || $("co-logo-url").value.trim(),
+        description: $("co-desc").value.trim(),
+        admin_name: $("co-admin-name").value.trim(),
+        admin_designation: $("co-admin-desig").value.trim() || "Dean / Coordinator",
+        admin_email: $("co-admin-email").value.trim(),
+        support_email: $("co-admin-email").value.trim(),
+        admin_password: $("co-admin-pwd").value,
+      };
+      const res = await api("/api/institutions/register-request", "POST", payload);
+      if (!res?.authenticated) throw new Error("Could not submit institution request.");
+      uploadedCoLogoDataUrl = "";
+      showToast("College onboarding request submitted (Pending Verification).");
+      await loadApp({ resetView: true, targetView: "college-admin", pushRoute: true });
+    } catch (err) {
+      $("co-error").textContent = err.message;
+      $("co-error").classList.remove("hidden");
+    } finally {
+      state.authBusy = false;
+      setButtonLoading(submitBtn, false);
+    }
+  });
+
+  // Reviewer Quick Multi-Campus & Admin Access Pills
+  document.querySelectorAll(".quick-role-login").forEach((btn) => {
+    btn.onclick = async () => {
+      if (state.authBusy) return;
+      state.authBusy = true;
+      const roleLabel = btn.textContent.trim();
+      setButtonLoading(btn, true, "Signing in...");
+      try {
+        const res = await api("/api/auth/login", "POST", { identifier: btn.dataset.u, password: btn.dataset.p });
+        if (!res?.authenticated) throw new Error("Quick sign-in failed.");
+        state.leftAnonIds.clear();
+        state.readNotifIds.clear();
+        showToast(`Signed in as ${roleLabel}.`);
+        await loadApp({ resetView: true, targetView: res.landing_view || "home", pushRoute: true });
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        state.authBusy = false;
+        setButtonLoading(btn, false);
+      }
+    };
+  });
 
   const runDemoLogin = async (triggerBtn = null) => {
     if (state.authBusy) return;
@@ -2842,16 +5847,12 @@ function bindEvents() {
       if (!res?.authenticated || !res?.user_id) {
         throw new Error("Demo authentication could not be verified. Please try again.");
       }
-      const data = await loadApp({ openMoodAfter: true, resetView: true });
-      if (!data?.authenticated || !data?.user) {
-        throw new Error("Could not load your demo workspace. Please retry.");
-      }
-      switchView("home", { pushHistory: false });
+      await loadApp({ openMoodAfter: true, resetView: true, targetView: "home", pushRoute: true });
       showToast("Demo account ready—valid for 24 hours, then auto-deleted.");
     } catch (err) {
-      if ($("auth-error") && !$("auth-portal")?.classList.contains("hidden")) {
-        $("auth-error").textContent = err.message;
-        $("auth-error").classList.remove("hidden");
+      if ($("signin-error") && !$("auth-portal")?.classList.contains("hidden")) {
+        $("signin-error").textContent = err.message;
+        $("signin-error").classList.remove("hidden");
       }
       showToast(err.message);
     } finally {
@@ -2875,10 +5876,7 @@ function bindEvents() {
       if (!res?.authenticated) {
         throw new Error("Preview session could not be confirmed.");
       }
-      const data = await loadApp({ resetView: true, targetView });
-      if (!data?.authenticated || !data?.user) {
-        throw new Error("Could not verify preview workspace.");
-      }
+      await loadApp({ resetView: true, targetView, pushRoute: true });
       showToast(
         targetView !== "home" && VIEW_TITLES[targetView]
           ? `Previewing ${VIEW_TITLES[targetView]} (read-only).`
@@ -2896,7 +5894,6 @@ function bindEvents() {
   $("preview-mindspace-btn").onclick = (e) => runPreviewLogin(e.currentTarget, "home");
   if ($("hero-demo-btn")) $("hero-demo-btn").onclick = (e) => runDemoLogin(e.currentTarget);
   if ($("landing-bottom-demo")) $("landing-bottom-demo").onclick = (e) => runDemoLogin(e.currentTarget);
-  if ($("hero-preview-btn")) $("hero-preview-btn").onclick = (e) => runPreviewLogin(e.currentTarget, "home");
   if ($("landing-preview-top")) $("landing-preview-top").onclick = (e) => runPreviewLogin(e.currentTarget, "home");
 
   if ($("hero-explore-anchor")) {
@@ -2910,9 +5907,29 @@ function bindEvents() {
   if ($("landing-goto-signin")) $("landing-goto-signin").onclick = () => openAuthPortal("signin");
   if ($("landing-goto-register")) $("landing-goto-register").onclick = () => openAuthPortal("register");
   if ($("hero-explore-btn")) $("hero-explore-btn").onclick = () => openAuthPortal("register");
-  if ($("landing-bottom-join")) $("landing-bottom-join").onclick = () => openAuthPortal("signin");
-  if ($("auth-back-landing")) $("auth-back-landing").onclick = openLandingShowcase;
-  if ($("landing-brand-btn")) $("landing-brand-btn").onclick = openLandingShowcase;
+  if ($("landing-onboard-top")) $("landing-onboard-top").onclick = () => openAuthPortal("onboard");
+  if ($("hero-onboard-btn")) $("hero-onboard-btn").onclick = () => openAuthPortal("onboard");
+  if ($("landing-onboard-college-btn")) $("landing-onboard-college-btn").onclick = () => openAuthPortal("onboard");
+  if ($("landing-bottom-onboard")) $("landing-bottom-onboard").onclick = () => openAuthPortal("onboard");
+  if ($("landing-bottom-join")) $("landing-bottom-join").onclick = () => openAuthPortal("register");
+  if ($("auth-back-landing")) $("auth-back-landing").onclick = () => openLandingShowcase({ pushHistory: true });
+  if ($("landing-brand-btn")) $("landing-brand-btn").onclick = () => openLandingShowcase({ pushHistory: true });
+
+  const doSignOut = async () => {
+    sessionStorage.removeItem("mindspace_mood_seen");
+    state.leftAnonIds.clear();
+    state.readNotifIds.clear();
+    state.anonSearch = "";
+    await api("/api/auth/logout", "POST", {});
+    await loadApp({ forceLanding: true });
+    showToast("Signed out cleanly.");
+  };
+
+  if ($("landing-goto-dashboard")) {
+    $("landing-goto-dashboard").onclick = () => switchView(getDefaultDashboardView(), { pushHistory: true });
+  }
+  if ($("landing-member-logout")) $("landing-member-logout").onclick = doSignOut;
+  if ($("sidebar-landing-btn")) $("sidebar-landing-btn").onclick = () => openLandingShowcase({ pushHistory: true });
 
   $("landing-mood-pills")?.querySelectorAll(".l-mood-pill").forEach((pill) => {
     const activate = () => applyLandingMood(pill.dataset.lmood);
@@ -2940,19 +5957,11 @@ function bindEvents() {
     state.readNotifIds.clear();
     state.anonSearch = "";
     await api("/api/auth/logout", "POST", {});
-    await loadApp({ resetView: true });
+    await loadApp({ forceLanding: true });
     openAuthPortal("register");
   };
 
-  $("logout-btn").onclick = async () => {
-    sessionStorage.removeItem("mindspace_mood_seen");
-    state.leftAnonIds.clear();
-    state.readNotifIds.clear();
-    state.anonSearch = "";
-    await api("/api/auth/logout", "POST", {});
-    openLandingShowcase();
-    await loadApp({ resetView: true });
-  };
+  $("logout-btn").onclick = doSignOut;
 
   $("notif-bell-btn")?.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -2978,10 +5987,12 @@ function bindEvents() {
     b.onclick = () => switchView(b.dataset.view);
   });
 
-  $("brand-home-btn").onclick = () => switchView("home");
+  $("brand-home-btn").onclick = () => switchView(getDefaultDashboardView());
   document.addEventListener("click", () => {
     document.querySelectorAll(".more-menu").forEach((m) => m.classList.add("hidden"));
     $("notif-popover")?.classList.add("hidden");
+    $("reg-campus-panel")?.classList.add("hidden");
+    $("reg-campus-trigger")?.setAttribute("aria-expanded", "false");
   });
 
   $("edit-close-x").onclick = () => $("edit-post-modal").classList.add("hidden");
@@ -2989,8 +6000,21 @@ function bindEvents() {
   $("edit-post-form").onsubmit = async (e) => {
     e.preventDefault();
     if (!editContext) return;
+    const pre = clientCheckModeration(`${$("edit-title-input").value} ${$("edit-extra-input").value} ${$("edit-body-input").value}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("edit-body-input") });
+      return;
+    }
     try {
-      if (editContext.kind === "campus") {
+      if (editContext.kind === "admin_edit") {
+        await api("/api/admin/content/edit", "POST", {
+          content_type: editContext.contentType,
+          content_id: editContext.contentId,
+          title: $("edit-title-input").value,
+          extra: $("edit-extra-input").value,
+          body: $("edit-body-input").value,
+        });
+      } else if (editContext.kind === "campus") {
         await api("/api/campus-posts/edit", "POST", {
           post_id: editContext.id,
           title: $("edit-title-input").value,
@@ -3027,13 +6051,76 @@ function bindEvents() {
       }
       $("edit-post-modal").classList.add("hidden");
       showToast(
-        editContext.kind.endsWith("_reply") ? "Comment updated." : "Post updated."
+        editContext.kind === "admin_edit"
+          ? `${editContext.itemLabel || "Content"} updated by Admin.`
+          : editContext.kind.endsWith("_reply")
+          ? "Comment updated."
+          : "Post updated."
       );
       await loadApp();
     } catch (err) {
-      showToast(err.message);
+      handleActionError(err, $("edit-body-input"));
     }
   };
+
+  const closeShieldModal = () => $("shield-modal")?.classList.add("hidden");
+  $("shield-close-x") && ($("shield-close-x").onclick = closeShieldModal);
+  $("shield-edit-btn") && ($("shield-edit-btn").onclick = () => {
+    closeShieldModal();
+    if (shieldRetryEl && typeof shieldRetryEl.focus === "function") {
+      shieldRetryEl.focus();
+    }
+  });
+  $("shield-reflect-btn") && ($("shield-reflect-btn").onclick = () => {
+    const draft = shieldRetryEl && "value" in shieldRetryEl ? String(shieldRetryEl.value || "").trim() : "";
+    closeShieldModal();
+    if ($("edit-post-modal") && !$("edit-post-modal").classList.contains("hidden")) {
+      $("edit-post-modal").classList.add("hidden");
+    }
+    switchView("reflect");
+    setTimeout(() => {
+      const box = $("ref-text");
+      if (box) {
+        if (draft && !box.value.trim()) box.value = draft;
+        box.focus();
+      }
+    }, 60);
+  });
+  $("shield-modal")?.addEventListener("click", (e) => {
+    if (e.target === $("shield-modal")) closeShieldModal();
+  });
+
+  const closeAdminDeleteModal = () => $("admin-delete-modal")?.classList.add("hidden");
+  $("admin-delete-close-x") && ($("admin-delete-close-x").onclick = closeAdminDeleteModal);
+  $("admin-delete-cancel-btn") && ($("admin-delete-cancel-btn").onclick = closeAdminDeleteModal);
+  $("admin-delete-confirm-btn") && ($("admin-delete-confirm-btn").onclick = async () => {
+    if (!adminDeleteContext) return;
+    const reason = ($("admin-delete-reason")?.value || "").trim();
+    if (reason.length < 3) {
+      $("admin-delete-error").textContent = "Please select a violation preset or type a reason (minimum 3 characters).";
+      $("admin-delete-error").classList.remove("hidden");
+      $("admin-delete-reason")?.focus();
+      return;
+    }
+    const btn = $("admin-delete-confirm-btn");
+    setButtonLoading(btn, true, "Deleting...");
+    try {
+      await api("/api/admin/content/delete", "POST", {
+        content_type: adminDeleteContext.contentType,
+        content_id: adminDeleteContext.contentId,
+        reason,
+      });
+      closeAdminDeleteModal();
+      showToast(`${adminDeleteContext.itemLabel || "Item"} deleted by Admin & reason posted.`);
+      adminDeleteContext = null;
+      await loadApp();
+    } catch (err) {
+      $("admin-delete-error").textContent = err.message;
+      $("admin-delete-error").classList.remove("hidden");
+    } finally {
+      setButtonLoading(btn, false);
+    }
+  });
 
   const closeReason = () => $("reason-modal").classList.add("hidden");
   $("reason-close-x").onclick = closeReason;
@@ -3046,6 +6133,54 @@ function bindEvents() {
     closeReason();
     if (reasonCallback) await reasonCallback(reason);
   };
+
+  const closePwdConfirm = () => $("password-confirm-modal")?.classList.add("hidden");
+  $("pwd-confirm-close-x")?.addEventListener("click", closePwdConfirm);
+  $("pwd-confirm-cancel-btn")?.addEventListener("click", closePwdConfirm);
+  bindPasswordEye("toggle-pwd-confirm", "pwd-confirm-input");
+  $("pwd-confirm-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!pwdConfirmCallback) return;
+    $("pwd-confirm-error").classList.add("hidden");
+    if (!$("pwd-confirm-final-wrap").classList.contains("hidden") && !$("pwd-confirm-final-check").checked) {
+      $("pwd-confirm-error").textContent = "Please check the final confirmation box to proceed.";
+      $("pwd-confirm-error").classList.remove("hidden");
+      return;
+    }
+    const btn = $("pwd-confirm-submit-btn");
+    setButtonLoading(btn, true, "Verifying...");
+    try {
+      await pwdConfirmCallback($("pwd-confirm-input").value);
+      closePwdConfirm();
+    } catch (err) {
+      $("pwd-confirm-error").textContent = err.message;
+      $("pwd-confirm-error").classList.remove("hidden");
+    } finally {
+      setButtonLoading(btn, false);
+    }
+  });
+
+  const closeAnnModal = () => $("announcement-detail-modal")?.classList.add("hidden");
+  $("ann-modal-close-x")?.addEventListener("click", closeAnnModal);
+  $("ann-modal-close-btn")?.addEventListener("click", closeAnnModal);
+
+  $("demo-explorer-exit")?.addEventListener("click", async () => {
+    await api("/api/demo-explore/exit", "POST", {});
+    await loadApp({ resetView: true, targetView: "pending-approval", pushRoute: true });
+  });
+  $("demo-explorer-enter-real")?.addEventListener("click", async () => {
+    await api("/api/approval-welcome/ack", "POST", { exit_demo: true }).catch(() => {});
+    await loadApp({ resetView: true, pushRoute: true });
+  });
+  $("welcome-modal-dismiss")?.addEventListener("click", async () => {
+    $("approval-welcome-modal")?.classList.add("hidden");
+    await api("/api/approval-welcome/ack", "POST", { exit_demo: false }).catch(() => {});
+  });
+  $("welcome-modal-enter")?.addEventListener("click", async () => {
+    $("approval-welcome-modal")?.classList.add("hidden");
+    await api("/api/approval-welcome/ack", "POST", { exit_demo: true }).catch(() => {});
+    await loadApp({ resetView: true, pushRoute: true });
+  });
 
   $("open-mobile-nav").onclick = () => $("sidebar").classList.add("open");
   $("close-mobile-nav").onclick = () => $("sidebar").classList.remove("open");
@@ -3063,7 +6198,7 @@ function bindEvents() {
     if (event.target === $("preview-action-modal")) closePreviewActionPrompt();
   };
 
-  const previewNavigationSelector = ".nav-item, #brand-home-btn, #open-mobile-nav, #close-mobile-nav, #urgent-help-btn, #logout-btn, #nudge-open-support, #nudge-dismiss, #preview-action-close-x, #preview-action-keep-browsing, #preview-action-signin, #preview-banner-signin, #notif-bell-btn, #notif-mark-read, .notif-pop-item, #anon-search-input, #anon-clear-filters, [data-goto], [data-cat], [data-atopic], [data-filter-circle], [data-bfilter]";
+  const previewNavigationSelector = ".nav-item, #brand-home-btn, #sidebar-landing-btn, #landing-goto-dashboard, #landing-member-logout, #open-mobile-nav, #close-mobile-nav, #urgent-help-btn, #logout-btn, #nudge-open-support, #nudge-dismiss, #preview-action-close-x, #preview-action-keep-browsing, #preview-action-signin, #preview-banner-signin, #notif-bell-btn, #notif-mark-read, .notif-pop-item, #anon-search-input, #anon-clear-filters, [data-goto], [data-cat], [data-atopic], [data-filter-circle], [data-bfilter]";
   document.addEventListener("click", (event) => {
     if (!isPreviewMode()) return;
     const control = event.target instanceof Element
@@ -3099,39 +6234,46 @@ function bindEvents() {
 
   $("quick-hide-btn").onclick = () => {
     $("quick-hide-screen").classList.remove("hidden");
-    history.pushState({ view: state.activeView, quickHide: true }, "", `#${state.activeView}`);
   };
   $("exit-quick-hide").onclick = () => {
     $("quick-hide-screen").classList.add("hidden");
-    if (history.state?.quickHide) history.back();
   };
 
-  // Support trackpad swipe-right / browser Back button cleanly inside the app
-  window.addEventListener("popstate", (e) => {
+  // Clean History API popstate routing across /, /login, /register, /onboard-college, and authenticated views
+  window.addEventListener("popstate", () => {
     if (!$("quick-hide-screen").classList.contains("hidden")) {
       $("quick-hide-screen").classList.add("hidden");
-      return;
     }
     if (!$("mood-modal").classList.contains("hidden")) {
       $("mood-modal").classList.add("hidden");
+    }
+    const route = parseCurrentRoute();
+    const isAuth = Boolean(state.data?.authenticated && state.data?.user);
+    if (!isAuth) {
+      if (route.kind === "auth") {
+        openAuthPortal(route.mode || "signin", { pushHistory: false });
+      } else {
+        openLandingShowcase({ pushHistory: false });
+      }
       return;
     }
-    if (state.data?.authenticated) {
-      if (e.state?.guard) {
-        state.viewHistory = [];
-        switchView("home", { pushHistory: false });
-        history.pushState({ view: "home" }, "", "#home");
-        return;
-      }
-      const target = e.state?.view && VIEW_TITLES[e.state.view] ? e.state.view : "home";
-      if (state.viewHistory.length > 0) state.viewHistory.pop();
-      switchView(target, { pushHistory: false });
+    if (route.kind === "landing") {
+      openLandingShowcase({ pushHistory: false });
+    } else if (route.kind === "app" && VALID_APP_VIEWS.has(route.view)) {
+      switchView(route.view, { pushHistory: false });
+    } else {
+      switchView(getDefaultDashboardView(), { pushHistory: false });
     }
   });
 
   $("onboarding-form").onsubmit = async (e) => {
     e.preventDefault();
     const ints = [...$("onb-interests").querySelectorAll(".chip-toggle.selected")].map((b) => b.dataset.int).join(",");
+    const pre = clientCheckModeration(`${$("onb-display").value} ${ints}`);
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: $("onb-display") });
+      return;
+    }
     try {
       await api("/api/onboarding", "POST", {
         display_name: $("onb-display").value,
@@ -3145,7 +6287,7 @@ function bindEvents() {
       showToast("Privacy preferences saved.");
       await loadApp(true);
     } catch (err) {
-      showToast(err.message);
+      handleActionError(err, $("onb-display"));
     }
   };
 
@@ -3161,30 +6303,30 @@ function bindEvents() {
   const skipMood = () => {
     sessionStorage.setItem("mindspace_mood_seen", "1");
     $("mood-modal").classList.add("hidden");
-    if (history.state?.modal === "mood") {
-      history.replaceState({ view: state.activeView }, "", `#${state.activeView}`);
-    }
   };
   $("mood-skip-btn").onclick = skipMood;
   $("mood-skip-x").onclick = skipMood;
 
   $("mood-save-btn").onclick = async () => {
     if (!state.selectedMood) return;
+    const noteEl = $("mood-note");
+    const pre = clientCheckModeration(noteEl?.value || "");
+    if (pre) {
+      openSafetyShieldModal({ ...pre, retryEl: noteEl });
+      return;
+    }
     try {
       const res = await api("/api/checkin", "POST", {
         mood: state.selectedMood,
-        note: $("mood-note").value,
+        note: noteEl.value,
       });
       sessionStorage.setItem("mindspace_mood_seen", "1");
       $("mood-modal").classList.add("hidden");
-      if (history.state?.modal === "mood") {
-        history.replaceState({ view: state.activeView }, "", `#${state.activeView}`);
-      }
       if (res.show_helpline_nudge) showHelplineNudge();
       showToast("Homepage personalized for how you feel today.");
       await loadApp();
     } catch (err) {
-      showToast(err.message);
+      handleActionError(err, noteEl);
     }
   };
 }
@@ -3218,7 +6360,54 @@ function initLandingReveal() {
   });
 }
 
+function updateDeviceClass() {
+  const w = window.innerWidth || document.documentElement.clientWidth || 1280;
+  document.body.classList.remove("device-mobile", "device-tablet", "device-desktop");
+  if (w < 640) {
+    document.body.classList.add("device-mobile");
+  } else if (w <= 1024) {
+    document.body.classList.add("device-tablet");
+  } else {
+    document.body.classList.add("device-desktop");
+    $("sidebar")?.classList.remove("open");
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  updateDeviceClass();
+  window.addEventListener("resize", updateDeviceClass);
+  window.addEventListener("orientationchange", updateDeviceClass);
+  document.addEventListener("click", async (e) => {
+    const verifyBtn = e.target.closest("[data-verify-email-btn]");
+    if (verifyBtn) {
+      const otpInput = verifyBtn.closest(".pending-member-banner")?.querySelector("#banner-email-otp");
+      const otp = (otpInput?.value || "").trim();
+      try {
+        await api("/api/auth/verify-email", "POST", { otp });
+        state.pendingEmailOtp = "";
+        showToast("Email verified!");
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
+      return;
+    }
+    const resendBtn = e.target.closest("[data-resend-email-btn]");
+    if (resendBtn) {
+      try {
+        const res = await api("/api/auth/resend-verify-email", "POST", {});
+        state.pendingEmailOtp = res.demo_otp || "";
+        showToast(
+          res.demo_otp
+            ? `New verification code: ${res.demo_otp} (local preview)`
+            : "A new verification code was sent to your email."
+        );
+        await loadApp();
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+  });
   bindEvents();
   initLandingReveal();
   loadApp().catch((err) => showToast(err.message));

@@ -4,7 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>MindSpace — Your Quiet Corner on Campus</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("mindspace_theme") || "light";
+        var dark = t === "dark" || (t === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (dark) document.documentElement.classList.add("theme-dark-init");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=20261130" />
 </head>
 <body>
   <!-- Quick Hide Overlay (Shared Screen Privacy for Hostels & Libraries) -->
@@ -62,32 +71,40 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
         </button>
 
         <nav class="landing-links" aria-label="Landing sections">
-          <a href="#what-is-mindspace" class="landing-link">What is MindSpace</a>
-          <a href="#feeling-space" class="landing-link">Every Feeling</a>
-          <a href="#explore-experience" class="landing-link">Explore</a>
-          <a href="#why-mindspace" class="landing-link">Why MindSpace</a>
+          <a href="#why-story" class="landing-link">Story</a>
+          <a href="#explore-experience" class="landing-link">Features</a>
+          <a href="#campus-directory" class="landing-link">Campuses</a>
+          <a href="#privacy-matters" class="landing-link">Privacy</a>
+          <a href="#better-experience" class="landing-link">Experience</a>
         </nav>
 
-        <div class="landing-nav-actions">
+        <div id="landing-guest-actions" class="landing-nav-actions">
+          <button id="landing-onboard-top" class="btn btn-outline btn-sm" type="button">For Colleges</button>
           <button id="landing-preview-top" class="btn btn-outline btn-sm" type="button">Preview</button>
           <button id="landing-goto-signin" class="btn btn-soft btn-sm" type="button">Sign In</button>
           <button id="landing-goto-register" class="btn btn-primary btn-sm" type="button">Get Started</button>
         </div>
+        <div id="landing-member-actions" class="landing-nav-actions hidden">
+          <span id="landing-member-pill" class="badge badge-sage">Signed In</span>
+          <button id="landing-goto-dashboard" class="btn btn-primary btn-sm" type="button">Go to Dashboard</button>
+          <button id="landing-member-logout" class="btn btn-outline btn-sm" type="button">Sign Out</button>
+        </div>
       </div>
     </header>
 
-    <!-- LANDING SHOWCASE (First Impression) -->
+    <!-- LANDING SHOWCASE (8-Section Storytelling Experience) -->
     <div id="landing-showcase" class="landing-showcase">
-      <!-- HERO SECTION -->
+      <!-- 1. HERO SECTION -->
       <section class="hero-stage">
         <div class="hero-ambient-orb orb-1" aria-hidden="true"></div>
         <div class="hero-ambient-orb orb-2" aria-hidden="true"></div>
+        <div class="hero-ambient-orb orb-3" aria-hidden="true"></div>
 
         <div class="hero-left">
           <span class="eyebrow">MindSpace &bull; Your Quiet Corner on Campus</span>
           <h1>Some feelings are easier to share when you have a space of your own.</h1>
           <p class="hero-copy">
-            Connect with campus peers, express stress safely, and reflect privately—zero streaks, zero noise.
+            A calm, campus-isolated wellbeing space where college students belong gently, express thoughts freely, and reflect privately—zero streaks, zero noise.
           </p>
 
           <div class="hero-cta-row">
@@ -96,11 +113,12 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </a>
             <button id="hero-explore-btn" class="btn btn-soft btn-lg" type="button">Get Started</button>
-            <button id="hero-demo-btn" class="btn btn-outline btn-lg" type="button">Try 24h Demo Account</button>
+            <button id="hero-onboard-btn" class="btn btn-outline btn-lg" type="button">Onboard Your College</button>
+            <button id="hero-demo-btn" class="btn btn-outline btn-lg" type="button">Try 24h Demo</button>
           </div>
 
           <div class="hero-mini-trust">
-            <span class="trust-dot-item"><i class="dot-sage"></i> Campus-Isolated</span>
+            <span class="trust-dot-item"><i class="dot-sage"></i> Verified Campus Spaces</span>
             <span class="trust-dot-item"><i class="dot-rose"></i> Zero-ID Anonymous Lounge</span>
             <span class="trust-dot-item"><i class="dot-terra"></i> Built by THE QUIET COLLECTIVE</span>
           </div>
@@ -111,8 +129,8 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
           <div class="floating-pill-card fcard-1">
             <span class="fcard-dot sage"></span>
             <div>
-              <strong>Safe &amp; Quiet</strong>
-              <span>Private by default</span>
+              <strong>Demo College &bull; Campus Space</strong>
+              <span>Isolated inside your college</span>
             </div>
           </div>
           <div class="floating-pill-card fcard-2">
@@ -126,118 +144,119 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
             <span class="fcard-dot terra"></span>
             <div>
               <strong>Private Reflection</strong>
-              <span>No streaks or scores</span>
+              <span>Strictly yours alone</span>
             </div>
           </div>
 
-          <svg class="hero-sanctuary-svg" viewBox="0 0 470 390" fill="none" role="img" aria-label="Animated illustration of a peaceful student resting in a warm campus sanctuary garden with floating stars and lantern">
-            <!-- Multi-tone soft pastel halos -->
-            <ellipse cx="235" cy="210" rx="188" ry="152" fill="#FBF4E2"/>
-            <circle cx="332" cy="106" r="64" fill="#F5F0FA"/>
-            <circle cx="118" cy="126" r="46" fill="#EDF3EC"/>
-            <circle cx="232" cy="196" r="115" fill="#FAEBE4" fill-opacity="0.55"/>
+          <svg class="hero-sanctuary-svg" viewBox="0 0 490 400" fill="none" role="img" aria-label="Animated illustration of a peaceful student resting by a sunlit campus archway and window with swaying leaves and drifting clouds">
+            <!-- Soft Multi-Tone Warm Backdrops -->
+            <ellipse cx="245" cy="212" rx="196" ry="158" fill="#FBF4E2"/>
+            <circle cx="348" cy="108" r="70" fill="#F5F0FA"/>
+            <circle cx="118" cy="134" r="54" fill="#EDF3EC"/>
+            <circle cx="242" cy="204" r="120" fill="#FAEBE4" fill-opacity="0.62"/>
 
-            <!-- Gentle Campus Archway & Pulsing Sound Aura -->
-            <path d="M104 318V168C104 94 164 44 235 44C306 44 366 94 366 168V318" stroke="#E6BFB0" stroke-width="3" stroke-dasharray="7 5"/>
-            <circle cx="235" cy="194" r="92" stroke="#C8B6D9" stroke-width="1.6" stroke-dasharray="4 6" class="svg-ring-pulse"/>
+            <!-- Drifting Dusk Clouds behind Campus Arch -->
+            <g class="svg-cloud-drift">
+              <rect x="132" y="88" width="54" height="16" rx="8" fill="#FFFFFF" fill-opacity="0.82"/>
+              <circle cx="148" cy="88" r="10" fill="#FFFFFF" fill-opacity="0.82"/>
+            </g>
+            <g class="svg-cloud-drift-slow">
+              <rect x="292" y="76" width="60" height="16" rx="8" fill="#FFFFFF" fill-opacity="0.78"/>
+              <circle cx="322" cy="76" r="11" fill="#FFFFFF" fill-opacity="0.78"/>
+            </g>
 
-            <!-- Swaying Sage & Blue Botanical Foliage -->
+            <!-- Campus Window Archway & Expanding Calm Aura -->
+            <path d="M106 326V170C106 94 168 42 245 42C322 42 384 94 384 170V326" fill="#FFFFFF" fill-opacity="0.45" stroke="#D98B70" stroke-width="2.5" stroke-dasharray="8 6"/>
+            <circle cx="245" cy="198" r="98" stroke="#C8B6D9" stroke-width="1.8" stroke-dasharray="5 6" class="svg-ring-pulse"/>
+            <circle cx="245" cy="198" r="126" stroke="#A9B9A3" stroke-width="1.4" stroke-dasharray="4 8" class="svg-ring-pulse" style="animation-delay: -1.8s;"/>
+
+            <!-- Swaying Sage & Muted-Blue Leaves -->
             <g class="svg-sway">
-              <path d="M126 154C98 122 114 78 152 82C182 86 186 130 154 154" fill="#A9B9A3" fill-opacity="0.58" stroke="#536E4D" stroke-width="2"/>
-              <path d="M110 218C88 198 98 168 126 172C146 176 146 206 122 222" fill="#A9BBD0" fill-opacity="0.5" stroke="#46607E" stroke-width="1.8"/>
+              <path d="M128 158C96 122 114 74 156 80C188 84 190 132 156 158" fill="#A9B9A3" fill-opacity="0.62" stroke="#3F573A" stroke-width="2"/>
+              <path d="M108 224C86 202 96 170 126 174C148 178 148 210 122 228" fill="#A9BBD0" fill-opacity="0.54" stroke="#46607E" stroke-width="1.8"/>
             </g>
             <g class="svg-sway" style="animation-delay: -2.2s;">
-              <path d="M322 134C352 108 372 136 352 164C334 188 304 168 322 134Z" fill="#A9B9A3" fill-opacity="0.56" stroke="#536E4D" stroke-width="2"/>
-              <path d="M340 216C364 198 378 218 362 240C348 258 324 242 340 216Z" fill="#D9A7A0" fill-opacity="0.45" stroke="#8F4F48" stroke-width="1.7"/>
+              <path d="M334 136C366 108 388 138 366 168C346 192 316 172 334 136Z" fill="#A9B9A3" fill-opacity="0.6" stroke="#3F573A" stroke-width="2"/>
+              <path d="M352 222C378 202 394 224 376 248C360 266 334 250 352 222Z" fill="#D9A7A0" fill-opacity="0.48" stroke="#8F4F48" stroke-width="1.8"/>
             </g>
 
-            <!-- Twinkling Calm Stars -->
-            <path d="M150 72L153 80L161 83L153 86L150 94L147 86L139 83L147 80Z" fill="#E7C98E" class="svg-twinkle"/>
-            <path d="M342 84L344 90L350 92L344 94L342 100L340 94L334 92L340 90Z" fill="#C8B6D9" class="svg-twinkle-delay"/>
+            <!-- Gentle Twinkling Light Stars -->
+            <path d="M156 68L159 76L167 79L159 82L156 90L153 82L145 79L153 76Z" fill="#E7C98E" class="svg-twinkle"/>
+            <path d="M356 86L358 92L364 94L358 96L356 102L354 96L348 94L354 92Z" fill="#C8B6D9" class="svg-twinkle-delay"/>
 
-            <!-- Hanging Honey-Glow Sanctuary Lantern -->
-            <line x1="300" y1="54" x2="300" y2="108" stroke="#64534B" stroke-width="2"/>
+            <!-- Glowing Sanctuary Lantern -->
+            <line x1="312" y1="52" x2="312" y2="112" stroke="#64534B" stroke-width="2"/>
             <g class="svg-lantern-glow">
-              <circle cx="300" cy="126" r="26" fill="#E7C98E" fill-opacity="0.32"/>
-              <rect x="287" y="108" width="26" height="33" rx="11" fill="#FBF4E2" stroke="#B85D40" stroke-width="2"/>
-              <circle cx="300" cy="124" r="6.5" fill="#D98B70"/>
+              <circle cx="312" cy="130" r="28" fill="#E7C98E" fill-opacity="0.35"/>
+              <rect x="299" y="112" width="26" height="34" rx="11" fill="#FBF4E2" stroke="#B85D40" stroke-width="2"/>
+              <circle cx="312" cy="128" r="7" fill="#D98B70"/>
             </g>
 
-            <!-- Cozy Campus Bench -->
-            <rect x="132" y="294" width="206" height="15" rx="7.5" fill="#E7C98E" fill-opacity="0.65" stroke="#55463F" stroke-width="2"/>
-            <line x1="158" y1="309" x2="158" y2="338" stroke="#55463F" stroke-width="3" stroke-linecap="round"/>
-            <line x1="312" y1="309" x2="312" y2="338" stroke="#55463F" stroke-width="3" stroke-linecap="round"/>
+            <!-- Cozy Bench -->
+            <rect x="136" y="302" width="218" height="16" rx="8" fill="#E7C98E" fill-opacity="0.72" stroke="#55463F" stroke-width="2"/>
+            <line x1="164" y1="318" x2="164" y2="348" stroke="#55463F" stroke-width="3" stroke-linecap="round"/>
+            <line x1="326" y1="318" x2="326" y2="348" stroke="#55463F" stroke-width="3" stroke-linecap="round"/>
 
-            <!-- Illustrated Student Sitting Calmly with Open Journal -->
+            <!-- Student Writing Calmly -->
             <g class="svg-float-slow">
-              <circle cx="226" cy="184" r="24" fill="#F3D6C3" stroke="#3D302A" stroke-width="2.2"/>
-              <path d="M203 181C203 163 218 153 233 155C246 157 252 169 250 182C243 173 234 170 222 172C213 174 207 178 203 181Z" fill="#55463F"/>
-              <circle cx="209" cy="190" r="3.5" fill="#D9A7A0" fill-opacity="0.55"/>
-              <circle cx="243" cy="190" r="3.5" fill="#D9A7A0" fill-opacity="0.55"/>
-              <path d="M216 187C218 189 221 189 222 187M230 187C232 189 235 189 236 187" stroke="#3D302A" stroke-width="1.9" stroke-linecap="round"/>
-              <path d="M222 195C225 198 228 198 231 195" stroke="#94442C" stroke-width="1.9" stroke-linecap="round"/>
-              <!-- Warm Terracotta Sweater -->
-              <path d="M190 258C192 224 206 210 226 210C246 210 260 224 262 258L268 294H184L190 258Z" fill="#D98B70" stroke="#3D302A" stroke-width="2.2" stroke-linejoin="round"/>
-              <!-- Lavender Open Journal on Lap -->
-              <path d="M197 264L226 271L255 264V292L226 297L197 292V264Z" fill="#FFFFFF" stroke="#55463F" stroke-width="2" stroke-linejoin="round"/>
-              <path d="M226 271V297" stroke="#5D4776" stroke-width="1.8"/>
-              <line x1="205" y1="274" x2="219" y2="277" stroke="#C8B6D9" stroke-width="2" stroke-linecap="round"/>
-              <line x1="233" y1="277" x2="247" y2="274" stroke="#A9BBD0" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="234" cy="190" r="25" fill="#F3D6C3" stroke="#3D302A" stroke-width="2.2"/>
+              <path d="M210 187C210 168 226 157 242 159C255 161 261 174 259 188C252 178 242 175 230 177C220 179 214 183 210 187Z" fill="#55463F"/>
+              <circle cx="216" cy="196" r="3.6" fill="#D9A7A0" fill-opacity="0.58"/>
+              <circle cx="252" cy="196" r="3.6" fill="#D9A7A0" fill-opacity="0.58"/>
+              <path d="M224 193C226 195 229 195 230 193M238 193C240 195 243 195 244 193" stroke="#3D302A" stroke-width="1.9" stroke-linecap="round"/>
+              <path d="M230 202C233 205 236 205 239 202" stroke="#94442C" stroke-width="1.9" stroke-linecap="round"/>
+              <path d="M196 266C198 231 213 216 234 216C255 216 270 231 272 266L278 302H190L196 266Z" fill="#D98B70" stroke="#3D302A" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M204 272L234 279L264 272V300L234 305L204 300V272Z" fill="#FFFFFF" stroke="#55463F" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M234 279V305" stroke="#5D4776" stroke-width="1.8"/>
+              <line x1="212" y1="282" x2="227" y2="285" stroke="#C8B6D9" stroke-width="2" stroke-linecap="round"/>
+              <line x1="241" y1="285" x2="256" y2="282" stroke="#A9BBD0" stroke-width="2" stroke-linecap="round"/>
             </g>
 
-            <!-- Warm Sage Mug + Animated Rising Steam -->
-            <rect x="284" y="273" width="23" height="21" rx="6" fill="#EDF3EC" stroke="#536E4D" stroke-width="2"/>
-            <path d="M307 278C312 278 312 289 307 289" stroke="#536E4D" stroke-width="2"/>
-            <path d="M291 266C290 261 294 259 293 254" stroke="#D98B70" stroke-width="1.9" stroke-linecap="round" class="svg-steam-1"/>
-            <path d="M300 266C299 261 303 259 302 254" stroke="#A9B9A3" stroke-width="1.9" stroke-linecap="round" class="svg-steam-2"/>
+            <!-- Tea Mug + Rising Steam -->
+            <rect x="296" y="281" width="24" height="21" rx="6" fill="#EDF3EC" stroke="#536E4D" stroke-width="2"/>
+            <path d="M320 286C325 286 325 297 320 297" stroke="#536E4D" stroke-width="2"/>
+            <path d="M303 274C302 268 306 266 305 260" stroke="#D98B70" stroke-width="2" stroke-linecap="round" class="svg-steam-1"/>
+            <path d="M312 274C311 268 315 266 314 260" stroke="#A9B9A3" stroke-width="2" stroke-linecap="round" class="svg-steam-2"/>
 
-            <!-- Grounding Shadow Line -->
-            <line x1="92" y1="339" x2="380" y2="339" stroke="#D9A7A0" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="94" y1="349" x2="396" y2="349" stroke="#D9A7A0" stroke-width="2.6" stroke-linecap="round"/>
           </svg>
         </div>
       </section>
 
-      <!-- SECTION A: WHAT IS MINDSPACE? -->
-      <section id="what-is-mindspace" class="landing-section reveal-section">
-        <div class="section-center-head">
-          <span class="eyebrow eyebrow-sage">A &bull; What Is MindSpace?</span>
-          <h2>More than a mood log. A living campus sanctuary.</h2>
-          <p class="muted">Turn everyday college stress into calm, human next steps—no comparisons or pressure.</p>
-        </div>
-
-        <div class="what-grid">
-          <article class="what-card tone-sage">
-            <div class="showcase-art art-sage">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#3F573A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
-            </div>
-            <h3>Zero Streaks or Pressure</h3>
-            <p class="muted">Check in when you want. Skip anytime without guilt or follower counts.</p>
-          </article>
-
-          <article class="what-card tone-terra">
-            <div class="showcase-art art-terra">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#94442C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            </div>
-            <h3>True Identity Separation</h3>
-            <p class="muted">Campus posts, private journals, and zero-ID anonymous chats stay strictly separated.</p>
-          </article>
-
-          <article class="what-card tone-rose">
-            <div class="showcase-art art-rose">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#753F39" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            </div>
-            <h3>Scoped to Your Campus</h3>
-            <p class="muted">Connect exclusively inside your college—from quiet library buddies to anonymous support.</p>
-          </article>
+      <!-- 2. THE PROBLEM SECTION -->
+      <section id="why-story" class="landing-band band-rose reveal-section">
+        <div class="section-split-story">
+          <div>
+            <span class="eyebrow eyebrow-rose">The Problem We Saw</span>
+            <h2>Campuses look loud—yet too many students feel quietly alone.</h2>
+            <p class="muted">Social feeds chase likes while real worries get bottled up in hostel rooms. Students rarely need another noisy feed; they need somewhere safe inside their own campus.</p>
+          </div>
+          <div class="story-cards-row">
+            <article class="story-mini-card">
+              <span class="story-num">01</span>
+              <h3>Quiet Academic Stress</h3>
+              <p>Deadlines, exams, and imposter syndrome feel heavier when everyone pretends they have it figured out.</p>
+            </article>
+            <article class="story-mini-card">
+              <span class="story-num">02</span>
+              <h3>Fear of Judgement</h3>
+              <p>Asking honest questions feels risky when your name, roll number, and social circle stay attached.</p>
+            </article>
+            <article class="story-mini-card">
+              <span class="story-num">03</span>
+              <h3>Unstructured Support</h3>
+              <p>Campus care info gets buried—students deserve warm connection and helplines within reach.</p>
+            </article>
+          </div>
         </div>
       </section>
 
-      <!-- SECTION B: A SPACE FOR EVERY FEELING (Custom Animated Mood Faces) -->
-      <section id="feeling-space" class="landing-section reveal-section">
+      <!-- 3. OUR PURPOSE & FEELING INTERACTION -->
+      <section id="feeling-space" class="landing-band band-sage reveal-section">
         <div class="section-center-head">
-          <span class="eyebrow eyebrow-honey">B &bull; A Space For Every Feeling</span>
-          <h2>Tap or hover a mood to see how MindSpace responds.</h2>
-          <p class="muted">Supportive, gentle actions for every day—never clinical labels.</p>
+          <span class="eyebrow eyebrow-sage">Our Purpose &bull; Every Feeling Welcome</span>
+          <h2>Gentle human connection at your own pace.</h2>
+          <p class="muted">Tap how your day feels to preview how MindSpace meets you there—non-clinical, non-competitive, and calm.</p>
         </div>
 
         <div class="feeling-stage-card">
@@ -284,12 +303,12 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
         </div>
       </section>
 
-      <!-- SECTION C: EXPLORE THE EXPERIENCE (6 COLOR-CODED VISUAL PREVIEWS) -->
-      <section id="explore-experience" class="landing-section reveal-section">
+      <!-- 4. EXPLORE THE FEATURES -->
+      <section id="explore-experience" class="landing-band band-lavender reveal-section">
         <div class="section-center-head">
-          <span class="eyebrow eyebrow-blue">C &bull; Explore The Experience</span>
-          <h2>Six calm spaces built around student life.</h2>
-          <p class="muted">Click any card to launch its read-only tour inside MindSpace.</p>
+          <span class="eyebrow eyebrow-blue">Explore The Features</span>
+          <h2>Everything designed around real college wellbeing.</h2>
+          <p class="muted">Click any card to open a read-only interactive preview inside MindSpace.</p>
         </div>
 
         <div class="exp-six-grid">
@@ -298,7 +317,7 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#8F4F48" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
             </div>
             <h3>Anonymous Space</h3>
-            <p class="muted">Speak safely under rotating aliases like <em>Calm River #62</em>—zero user IDs stored.</p>
+            <p class="muted">Share safely under rotating aliases like <em>Calm River #62</em>—zero user IDs stored.</p>
           </article>
 
           <article class="showcase-card interactive-preview-card tone-sage" data-preview-target="campus">
@@ -306,7 +325,7 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#3F573A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             </div>
             <h3>Campus Community</h3>
-            <p class="muted">College-only discussions with kind peer support (&ldquo;Me too&rdquo;, &ldquo;Rooting for you&rdquo;).</p>
+            <p class="muted">Isolated campus discussions, official college events, and warm supportive reactions.</p>
           </article>
 
           <article class="showcase-card interactive-preview-card tone-lavender" data-preview-target="reflect">
@@ -314,7 +333,7 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#5D4776" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M12 8.5c1-1.3 3-1 3.4.5.3 1.4-1.2 2.8-3.4 4.3-2.2-1.5-3.7-2.9-3.4-4.3.4-1.5 2.4-1.8 3.4-.5z"/></svg>
             </div>
             <h3>Private Reflection</h3>
-            <p class="muted">Your private-by-default journal with an adaptive, non-diagnostic companion.</p>
+            <p class="muted">Personal journaling with an adaptive, non-diagnostic AI reflection companion.</p>
           </article>
 
           <article class="showcase-card interactive-preview-card tone-blue" data-preview-target="circles">
@@ -322,7 +341,7 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#46607E" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
             </div>
             <h3>Interest Circles</h3>
-            <p class="muted">8 hobby and study circles—Coding, Music, Art, Reading, Fitness—for low-pressure belonging.</p>
+            <p class="muted">8 student-led circles—Coding, Music, Art, Reading, Fitness—inside your institution.</p>
           </article>
 
           <article class="showcase-card interactive-preview-card tone-honey" data-preview-target="buddies">
@@ -330,57 +349,110 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#7D5D21" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
             </div>
             <h3>Find a Buddy</h3>
-            <p class="muted">Pair for quiet library study or sit side-by-side in the 25-min Quiet Study Room.</p>
+            <p class="muted">Pair quietly for library study or join the zero-camera 25-min Quiet Study Room.</p>
           </article>
 
           <article class="showcase-card interactive-preview-card tone-terra" data-preview-target="support">
             <div class="showcase-art art-terra">
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#94442C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
             </div>
-            <h3>Support and Guidance</h3>
-            <p class="muted">Verified 24x7 national helplines (Tele-MANAS 14416, Kiran) and instant Quick Hide.</p>
+            <h3>Support &amp; Helplines</h3>
+            <p class="muted">Verified 24x7 national helplines, campus support hours, and instant Quick Hide shield.</p>
           </article>
         </div>
       </section>
 
-      <!-- SECTION D: WHY MINDSPACE? -->
-      <section id="why-mindspace" class="landing-section reveal-section">
-        <div class="section-center-head">
-          <span class="eyebrow eyebrow-lavender">D &bull; Why MindSpace?</span>
-          <h2>Built to feel like a calm friend, never a noisy feed.</h2>
+      <!-- 5. CAMPUS BELONGING & MULTI-COLLEGE SPACES -->
+      <section id="campus-directory" class="landing-band band-honey reveal-section">
+        <div class="campus-dir-head">
+          <div>
+            <span class="eyebrow">Campus Belonging &bull; Multi-College Platform</span>
+            <h2>Verified private campus spaces, built for every college.</h2>
+            <p class="muted">Students connect exclusively inside their own approved institution—never mixed across external strangers. Colleges onboard with dedicated admin consoles.</p>
+          </div>
+          <div class="campus-dir-cta">
+            <input id="landing-campus-filter" class="campus-search-input" type="search" placeholder="Search registered colleges..." aria-label="Search registered colleges" />
+            <button id="landing-onboard-college-btn" class="btn btn-primary" type="button">Onboard Your College</button>
+          </div>
         </div>
-        <div class="why-pillars-grid">
-          <div class="why-pill-item"><span class="w-dot lavender"></span><div><strong>Privacy</strong><span>Private entries, anonymous aliases &amp; JSON export remain under your control.</span></div></div>
-          <div class="why-pill-item"><span class="w-dot sage"></span><div><strong>Belonging</strong><span>College-scoped spaces where introverted and stressed students fit naturally.</span></div></div>
-          <div class="why-pill-item"><span class="w-dot rose"></span><div><strong>Supportive Connections</strong><span>Warm reactions and 1-on-1 study buddies—zero popularity metrics.</span></div></div>
-          <div class="why-pill-item"><span class="w-dot honey"></span><div><strong>Self-Reflection</strong><span>Notice personal mood themes and unwind with guided breathing.</span></div></div>
-          <div class="why-pill-item"><span class="w-dot terra"></span><div><strong>Welcoming Student Design</strong><span>1-click Quick Hide shield, Calm Still Mode, and readable accessible contrast.</span></div></div>
+        <div id="landing-campus-grid" class="campus-cards-grid"></div>
+      </section>
+
+      <!-- 6. PRIVACY MATTERS -->
+      <section id="privacy-matters" class="landing-band band-cocoa reveal-section">
+        <div class="section-center-head">
+          <span class="eyebrow eyebrow-lavender">Privacy &amp; Safety Architecture</span>
+          <h2>Privacy is built into the schema—not just a footer note.</h2>
+          <p class="muted">Strict technical boundaries separate what connects peers, what helps admins, and what stays yours alone.</p>
+        </div>
+        <div class="privacy-triple-grid">
+          <article class="priv-tile tone-sage">
+            <h3>Campus Isolation Enforced</h3>
+            <p>Every community post, event, circle, and study desk is filtered by verified <code>campus_id</code> on the backend.</p>
+          </article>
+          <article class="priv-tile tone-rose">
+            <h3>Zero-ID Anonymous Tables</h3>
+            <p>Anonymous conversations store no user IDs—only rotating aliases and safety moderation filters.</p>
+          </article>
+          <article class="priv-tile tone-lavender">
+            <h3>Admin Privacy Firewall</h3>
+            <p>College &amp; Platform Admins cannot read Private Reflections or Personal Mood Logs—seeing only <em>k</em>-anonymized trends.</p>
+          </article>
         </div>
       </section>
 
-      <!-- SECTION E: FINAL CTA -->
+      <!-- 7. A BETTER CAMPUS EXPERIENCE -->
+      <section id="better-experience" class="landing-band band-terra reveal-section">
+        <div class="section-center-head">
+          <span class="eyebrow eyebrow-terra">A Better Campus Experience</span>
+          <h2>Calm design instead of noisy social pressure.</h2>
+        </div>
+        <div class="compare-split-grid">
+          <article class="compare-panel panel-leave-out">
+            <span class="badge badge-rose">What We Intentionally Leave Out</span>
+            <ul class="clean-dot-list">
+              <li>No addictive streaks, notifications traps, or guilt mechanics</li>
+              <li>No public follower counts, popularity contests, or student rankings</li>
+              <li>No cross-campus feed noise or ad-driven algorithmic outrage</li>
+              <li>No fake medical diagnoses or hidden data brokerage</li>
+            </ul>
+          </article>
+          <article class="compare-panel panel-gain">
+            <span class="badge badge-sage">What Every Campus Space Gains</span>
+            <ul class="clean-dot-list">
+              <li>Dedicated verified college hub for announcements, events, &amp; wellness</li>
+              <li>Warm 1-on-1 study buddies and silent 25-minute Focus Rooms</li>
+              <li>1-click Quick Hide screen shield for hostel &amp; library safety</li>
+              <li>Calm multi-tone interface that invites reflection without fatigue</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- 8. FINAL CTA -->
       <section class="landing-trust-band reveal-section">
         <div class="trust-band-grid">
           <div>
             <span class="eyebrow">Ready When You Are</span>
-            <h2 style="font-size:clamp(1.6rem, 2.6vw, 2.15rem); margin-bottom:6px;">Your story deserves a space.</h2>
-            <p class="muted" style="margin-bottom:0;">Built by <strong>THE QUIET COLLECTIVE (Abhijeet Raj)</strong> &bull; PW Institute of Innovation, Pune.</p>
+            <h2 style="font-size:clamp(1.6rem, 2.6vw, 2.2rem); margin-bottom:6px;">Your quiet corner on campus is ready.</h2>
+            <p class="muted" style="margin-bottom:0;">Built by <strong>THE QUIET COLLECTIVE (Abhijeet Raj)</strong> &bull; Campus Wellbeing Platform.</p>
           </div>
           <div class="trust-cta-box">
-            <button id="landing-bottom-join" class="btn btn-primary btn-lg btn-full" type="button">Enter MindSpace</button>
+            <button id="landing-bottom-join" class="btn btn-primary btn-lg btn-full" type="button">Get Started Free</button>
+            <button id="landing-bottom-onboard" class="btn btn-outline btn-full" type="button">For Colleges: Onboard Campus</button>
             <button id="landing-bottom-demo" class="btn btn-soft btn-full" type="button">Try 24h Interactive Demo</button>
           </div>
         </div>
       </section>
     </div>
 
-    <!-- DEDICATED AUTH PORTAL (Sign In / Create Account / OTP Reset) -->
+    <!-- DEDICATED AUTH & INSTITUTIONAL ONBOARDING PORTAL -->
     <main id="auth-portal" class="landing-grid hidden">
       <section class="landing-hero">
         <button id="auth-back-landing" class="text-link-btn back-landing-link" type="button">&larr; Back to MindSpace overview</button>
         <div class="auth-welcome-illustration" aria-hidden="true">
           <svg width="210" height="110" viewBox="0 0 210 110" fill="none">
-            <rect x="8" y="10" width="194" height="90" rx="22" fill="#FFFFFF" fill-opacity="0.72" stroke="#EAD29F" stroke-width="1.5"/>
+            <rect x="8" y="10" width="194" height="90" rx="22" fill="#FFFFFF" fill-opacity="0.78" stroke="#EAD29F" stroke-width="1.5"/>
             <circle cx="54" cy="55" r="32" fill="#FAEBE4" stroke="#E6BFB0" stroke-width="1.5"/>
             <path d="M54 33C45.5 33 39 40.5 39 50C39 60.2 47.4 67.8 54 69.5C60.6 67.8 69 60.2 69 50C69 40.5 62.5 33 54 33Z" fill="#D98B70" fill-opacity="0.24" stroke="#94442C" stroke-width="2" class="svg-sway"/>
             <path d="M54 40V61M54 51C49.5 49.2 47 45.5 47 42M54 47.8C58.2 46.2 60.5 43 60.8 40.2" stroke="#3D302A" stroke-width="2" stroke-linecap="round"/>
@@ -393,92 +465,225 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
             <path d="M180 18L182 23L187 25L182 27L180 32L178 27L173 25L178 23Z" fill="#E7C98E" class="svg-twinkle"/>
           </svg>
         </div>
-        <span class="eyebrow eyebrow-lavender">Private Campus Access</span>
+        <span class="eyebrow eyebrow-lavender">Multi-College Private Access</span>
         <h1>Step into your campus sanctuary.</h1>
         <p class="hero-copy">
-          Your feeds stay scoped to your chosen college, your reflections stay private to your account, and Anonymous Space stores zero user IDs.
+          Your feeds stay isolated to your institution, reflections remain strictly private, and institutions apply through transparent verification.
         </p>
 
         <ul class="landing-list">
-          <li><strong>Campus-Scoped Community</strong> — Share college life &amp; study tips only with peers from your campus.</li>
-          <li><strong>Zero-ID Anonymous Space</strong> — Express stress freely using temporary rotating aliases.</li>
-          <li><strong>Verified 24x7 Helplines</strong> — Tele-MANAS (14416) &amp; Kiran always one click away.</li>
+          <li><strong>Campus-Scoped Community</strong> — Every post, circle, and event belongs strictly to your verified institution.</li>
+          <li><strong>Zero-ID Anonymous Space</strong> — Express stress safely using temporary rotating aliases.</li>
+          <li><strong>Admin Privacy Wall</strong> — Neither college admins nor platform admins can read your private journal.</li>
         </ul>
 
         <div class="landing-credit">
-          THE QUIET COLLECTIVE (Abhijeet Raj) &bull; Independent Student Well-Being Platform
+          THE QUIET COLLECTIVE (Abhijeet Raj) &bull; Independent Multi-College Wellbeing Platform
         </div>
       </section>
 
       <section class="auth-card">
         <div id="auth-main-panel">
-        <div class="auth-tabs" role="tablist">
-          <button id="tab-signin" class="auth-tab active" type="button">Sign In</button>
-          <button id="tab-register" class="auth-tab" type="button">Create Account</button>
-        </div>
-
-        <form id="auth-form" class="stack">
-          <div class="field">
-            <label id="auth-user-label" for="auth-username">Email or Username</label>
-            <input id="auth-username" type="text" placeholder="e.g., abhijeet or you@college.edu" required minlength="3" />
+          <div class="auth-tabs auth-tabs-three" role="tablist">
+            <button id="tab-signin" class="auth-tab active" type="button">Sign In</button>
+            <button id="tab-register" class="auth-tab" type="button">Create Account</button>
+            <button id="tab-onboard" class="auth-tab" type="button">For Colleges</button>
           </div>
-          <div id="register-extra-wrap" class="stack hidden">
+
+          <!-- SIGN IN FORM (Completely isolated DOM inputs -> zero autofill/tab collision!) -->
+          <form id="signin-form" class="stack">
             <div class="field">
-              <label for="auth-email">Email Address</label>
-              <input id="auth-email" type="email" placeholder="e.g., you@college.edu" maxlength="120" />
-              <span class="tiny-note" style="margin-top:2px;">Prevents spam accounts. Kept strictly private—never shown on your profile or in Anonymous Space.</span>
+              <label for="signin-identifier">Email or Username</label>
+              <input id="signin-identifier" type="text" autocomplete="username" placeholder="e.g., you@college.edu or abhijeet" required minlength="3" />
             </div>
             <div class="field">
-              <label for="auth-display">Display Nickname (optional)</label>
-              <input id="auth-display" type="text" placeholder="e.g., QuietCedar_01" />
+              <label for="signin-password">Password</label>
+              <div class="password-wrap">
+                <input id="signin-password" type="password" autocomplete="current-password" placeholder="Enter your password" required minlength="4" />
+                <button id="toggle-signin-pwd" class="pwd-eye-btn" type="button" aria-label="Show password"></button>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+                <label class="check-row" style="margin:0; font-size:0.84rem;"><input id="signin-remember" type="checkbox" checked /><span>Remember me on this device</span></label>
+                <button id="forgot-password-btn" class="text-link-btn" type="button">Forgot password?</button>
+              </div>
+            </div>
+            <div id="signin-error" class="inline-error hidden"></div>
+            <button id="signin-submit-btn" class="btn btn-primary btn-full" type="submit">Sign In to MindSpace</button>
+          </form>
+
+          <!-- STUDENT CREATE ACCOUNT FORM -->
+          <form id="register-form" class="stack hidden">
+            <div class="field">
+              <label for="reg-fullname">Full Name</label>
+              <input id="reg-fullname" type="text" autocomplete="name" placeholder="e.g., Abhijeet Raj" required maxlength="60" />
             </div>
             <div class="field">
-              <label for="auth-role">Your Role on Campus</label>
-              <select id="auth-role">
+              <label for="reg-email">Email Address</label>
+              <input id="reg-email" type="email" autocomplete="email" placeholder="e.g., student@college.edu" required maxlength="120" />
+              <span class="tiny-note" style="margin-top:2px;">Saved in normalized lowercase &bull; matches college domain when available.</span>
+            </div>
+            <div class="field">
+              <label for="reg-username">Unique Handle / Username (optional)</label>
+              <input id="reg-username" type="text" placeholder="Leave blank to auto-create from email (no spaces)" maxlength="30" />
+            </div>
+            <div class="field">
+              <label for="reg-display">Display Nickname (optional)</label>
+              <input id="reg-display" type="text" placeholder="e.g., QuietCedar_01" maxlength="32" />
+            </div>
+            <div class="field">
+              <label for="reg-campus-trigger">Select Your College / Institution</label>
+              <div id="reg-campus-combo" class="campus-combo">
+                <button id="reg-campus-trigger" class="campus-combo-trigger" type="button" aria-expanded="false" aria-haspopup="listbox">
+                  <span id="reg-campus-label">Select a college or university...</span>
+                  <span class="combo-caret" aria-hidden="true">&#9662;</span>
+                </button>
+                <div id="reg-campus-panel" class="campus-combo-panel hidden" role="listbox" aria-label="Registered Colleges">
+                  <div class="campus-combo-search-wrap">
+                    <input id="reg-campus-search" type="search" placeholder="Search college name or city..." autocomplete="off" />
+                  </div>
+                  <div id="reg-campus-list" class="campus-combo-list"></div>
+                </div>
+                <select id="reg-campus" class="hidden" aria-hidden="true" tabindex="-1"></select>
+              </div>
+              <span class="tiny-note" style="margin-top:4px;">Selecting a college sends a join request to its College Admin for campus access approval.</span>
+              <div id="new-campus-fields" class="stack hidden" style="margin-top:6px;">
+                <input id="reg-new-campus-name" type="text" placeholder="Institution Name (submitted Pending Verification)" maxlength="90" />
+                <input id="reg-new-campus-city" type="text" placeholder="City (e.g., Pune)" maxlength="50" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="reg-role">Campus Participation</label>
+              <select id="reg-role">
                 <option value="student">Student</option>
-                <option value="club_lead">Student Club / Peer Coordinator</option>
-                <option value="wellness_team">Campus Wellness Team / Counsellor</option>
+                <option value="club_lead">Request Student Coordinator Role (College Admin Approval)</option>
               </select>
             </div>
             <div class="field">
-              <label for="auth-campus">Your Campus Space</label>
-              <select id="auth-campus"></select>
-              <div id="new-campus-fields" class="stack hidden" style="margin-top:6px;">
-                <input id="auth-new-campus-name" type="text" placeholder="College or University Name" maxlength="90" />
-                <input id="auth-new-campus-city" type="text" placeholder="City (optional, e.g., Pune)" maxlength="50" />
+              <label for="reg-password">Password</label>
+              <div class="password-wrap">
+                <input id="reg-password" type="password" autocomplete="new-password" placeholder="At least 6 characters (mix letters &amp; numbers)" required minlength="4" />
+                <button id="toggle-reg-pwd" class="pwd-eye-btn" type="button" aria-label="Show password"></button>
               </div>
-              <span class="tiny-note" style="margin-top:2px;">Your feeds stay inside your chosen campus—never mixed with strangers outside.</span>
+              <div id="reg-pwd-strength" class="pwd-strength-wrap hidden">
+                <div class="pwd-strength-bar"><span id="reg-pwd-strength-fill"></span></div>
+                <span id="reg-pwd-strength-label" class="tiny-note" style="margin:0;"></span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="reg-confirm-password">Confirm Password</label>
+              <div class="password-wrap">
+                <input id="reg-confirm-password" type="password" autocomplete="new-password" placeholder="Re-enter your password" required minlength="4" />
+                <button id="toggle-reg-pwd2" class="pwd-eye-btn" type="button" aria-label="Show confirm password"></button>
+              </div>
+            </div>
+            <div id="register-error" class="inline-error hidden"></div>
+            <button id="register-submit-btn" class="btn btn-primary btn-full" type="submit">Send Verification Code &rarr;</button>
+          </form>
+
+          <!-- PRE-ACCOUNT EMAIL OTP VERIFICATION PANEL -->
+          <div id="verify-otp-panel" class="stack hidden">
+            <div class="info-pill-box">
+              <strong>Verify Your Email First</strong><br />
+              <span>Your account is only created after you enter the 6-digit OTP sent to <strong id="verify-otp-email">your email</strong>.</span>
+            </div>
+            <div id="verify-otp-demo-box" class="demo-otp-box hidden"></div>
+            <form id="verify-otp-form" class="stack">
+              <div class="field">
+                <label for="verify-otp-input">6-Digit Verification Code</label>
+                <input id="verify-otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit OTP" required />
+              </div>
+              <div id="verify-otp-error" class="inline-error hidden"></div>
+              <button id="verify-otp-submit-btn" class="btn btn-primary btn-full" type="submit">Verify Email &amp; Create Account</button>
+            </form>
+            <div class="action-group" style="justify-content:space-between; align-items:center;">
+              <button id="verify-otp-resend-btn" class="btn btn-outline btn-sm" type="button" disabled>Resend OTP (45s)</button>
+              <button id="verify-otp-back-btn" class="text-link-btn" type="button">&larr; Edit registration details</button>
             </div>
           </div>
-          <div class="field">
-            <label for="auth-password">Password</label>
-            <div class="password-wrap">
-              <input id="auth-password" type="password" placeholder="At least 4 characters" required minlength="4" />
-              <button id="toggle-password-btn" class="pwd-eye-btn" type="button" aria-label="Show password" title="Show or hide password">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+
+          <!-- COLLEGE ONBOARDING REQUEST FORM -->
+          <form id="college-onboard-form" class="stack hidden">
+            <div class="info-pill-box">
+              New institutions enter <strong>Pending Verification</strong> until approved by a Platform Admin. No fake auto-verification.
+            </div>
+            <div class="field">
+              <label for="co-name">Official College / University Name</label>
+              <input id="co-name" type="text" placeholder="e.g., Your College or University Name" required maxlength="100" />
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="co-city">City</label>
+                <input id="co-city" type="text" placeholder="e.g., Pune" required maxlength="50" />
+              </div>
+              <div class="field">
+                <label for="co-domain">Official Email Domain</label>
+                <input id="co-domain" type="text" placeholder="e.g., college.edu.in" required maxlength="80" />
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="co-kind">Institution Type</label>
+                <input id="co-kind" type="text" placeholder="e.g., Engineering Institute" maxlength="60" />
+              </div>
+              <div class="field">
+                <label for="co-website">Website (optional)</label>
+                <input id="co-website" type="text" placeholder="https://college.edu.in" maxlength="180" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="co-logo-url">College Logo URL or Upload Image (optional)</label>
+              <input id="co-logo-url" type="text" placeholder="https://... or upload below" />
+              <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+                <input id="co-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="font-size:0.78rem;" />
+                <img id="co-logo-preview" src="" alt="" class="co-logo-thumb hidden" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="co-desc">Campus Description &amp; Student Care Note</label>
+              <textarea id="co-desc" rows="2" placeholder="Briefly describe your campus community..." maxlength="360"></textarea>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="co-admin-name">Authorised Officer Name</label>
+                <input id="co-admin-name" type="text" placeholder="Dr. / Prof. Full Name" required maxlength="60" />
+              </div>
+              <div class="field">
+                <label for="co-admin-desig">Designation</label>
+                <input id="co-admin-desig" type="text" placeholder="Dean / Counsellor" maxlength="60" />
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="co-admin-email">Official Admin Email</label>
+                <input id="co-admin-email" type="email" placeholder="wellness@college.edu.in" required maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="co-admin-pwd">Admin Console Password</label>
+                <input id="co-admin-pwd" type="password" placeholder="4+ characters" required minlength="4" />
+              </div>
+            </div>
+            <div id="co-error" class="inline-error hidden"></div>
+            <button id="co-submit-btn" class="btn btn-primary btn-full" type="submit">Submit College Onboarding Request</button>
+          </form>
+
+          <div id="auth-demo-footer">
+            <div class="divider-or"><span>or explore right away</span></div>
+            <div class="stack" style="gap:8px;">
+              <button id="demo-login-btn" class="btn btn-soft btn-full" type="button">
+                Continue as Demo Student (24h Preview)
+              </button>
+              <button id="preview-mindspace-btn" class="btn btn-outline btn-sm btn-full" type="button">
+                Preview MindSpace (Read-Only)
               </button>
             </div>
-            <div id="forgot-link-row" style="display:flex; justify-content:flex-end; margin-top:2px;">
-              <button id="forgot-password-btn" class="text-link-btn" type="button">Forgot password?</button>
-            </div>
+            <details class="reviewer-demo-box" style="margin-top:10px;">
+              <summary class="tiny-note" style="cursor:pointer; font-weight:700; color:var(--terra-dark);">Reviewer Quick Access (Multi-Campus &amp; Admin Demos)</summary>
+              <div class="demo-role-pills" style="margin-top:8px;">
+                <button type="button" class="btn btn-outline btn-sm quick-role-login" data-u="abhijeet@mindspace.demo" data-p="mindspace2026">Demo Student</button>
+                <button type="button" class="btn btn-outline btn-sm quick-role-login" data-u="admin@demo.mindspace.demo" data-p="Demo#Admin1">Demo College Admin</button>
+              </div>
+            </details>
           </div>
-          <div id="auth-error" class="inline-error hidden"></div>
-          <button id="auth-submit-btn" class="btn btn-primary btn-full" type="submit">Sign In to MindSpace</button>
-        </form>
-
-        <div class="divider-or"><span>or try a 24-hour preview</span></div>
-
-        <div class="stack" style="gap:8px;">
-          <button id="demo-login-btn" class="btn btn-soft btn-full" type="button">
-            Continue as Demo Student (24h Preview)
-          </button>
-          <button id="preview-mindspace-btn" class="btn btn-outline btn-sm btn-full" type="button">
-            Preview MindSpace
-          </button>
-        </div>
-        <p class="tiny-note">
-          The student demo is temporary. Preview MindSpace is read-only; sign in to participate.
-        </p>
         </div>
 
         <!-- Forgot Password (Email OTP Flow) -->
@@ -551,49 +756,72 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
       </div>
 
       <nav class="nav-list" aria-label="Main sections">
-        <button class="nav-item active" data-view="home" type="button" title="Your personal dashboard &amp; mood check-in">
+        <button class="nav-item active" data-view="home" data-role-nav="student" type="button" title="Your personal dashboard &amp; mood check-in">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9.5 9-7 9 7V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
           <span>Home Dashboard</span>
         </button>
-        <button class="nav-item" data-view="campus" type="button" title="Stories &amp; discussions inside your college">
+        <button class="nav-item" data-view="campus" data-role-nav="student,college_admin" type="button" title="Stories &amp; discussions inside your college">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Campus Community</span>
         </button>
-        <button class="nav-item" data-view="anonymous" type="button" title="Speak safely under rotating aliases">
+        <button class="nav-item" data-view="anonymous" data-role-nav="student,college_admin" type="button" title="Speak safely under rotating aliases">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>Anonymous Space</span>
         </button>
-        <button class="nav-item" data-view="reflect" type="button" title="Private journal &amp; non-diagnostic reflection companion">
+        <button class="nav-item" data-view="reflect" data-role-nav="student" type="button" title="Private journal &amp; non-diagnostic reflection companion">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M12 8.2c.9-1.1 2.5-.9 2.9.4.3 1.2-1 2.4-2.9 3.6-1.9-1.2-3.2-2.4-2.9-3.6.4-1.3 2-1.5 2.9-.4z"/></svg>
           <span>Private Reflection</span>
         </button>
-        <button class="nav-item" data-view="circles" type="button" title="Join student-led hobby &amp; study circles">
+        <button class="nav-item" data-view="circles" data-role-nav="student" type="button" title="Join student-led hobby &amp; study circles">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
           <span>Interest Circles</span>
         </button>
-        <button class="nav-item" data-view="buddies" type="button" title="Find a campus buddy or sit in Quiet Study Room">
+        <button class="nav-item" data-view="buddies" data-role-nav="student" type="button" title="Find a campus buddy or sit in Quiet Study Room">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
           <span>Find a Buddy</span>
         </button>
-        <button class="nav-item" data-view="support" type="button" title="Verified 24x7 helplines &amp; campus care">
+        <button class="nav-item" data-view="support" data-role-nav="student,college_admin" type="button" title="Verified 24x7 helplines &amp; campus care">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
           <span>Support &amp; Guidance</span>
         </button>
-        <button class="nav-item" data-view="insights" type="button" title="K-anonymized collective campus wellness themes">
+        <button class="nav-item" data-view="insights" data-role-nav="student,college_admin,platform_admin" type="button" title="K-anonymized collective campus wellness themes">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           <span>Campus Insights</span>
         </button>
-        <button class="nav-item" data-view="settings" type="button" title="Profile, privacy controls &amp; data export">
+        <button class="nav-item" data-view="announcements" data-role-nav="student,college_admin,platform_admin" type="button" title="Official campus and platform announcements">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+          <span>Announcements</span>
+          <span id="nav-ann-badge" class="badge badge-warn hidden" style="margin-left:auto; padding:1px 7px; font-size:0.7rem;">0</span>
+        </button>
+        <button class="nav-item" data-view="feedback" data-role-nav="student,college_admin" type="button" title="Send feedback or suggestions to College or Platform Admin">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="9" y1="10" x2="15" y2="10"/></svg>
+          <span>Feedback &amp; Help</span>
+        </button>
+        <button class="nav-item" data-view="settings" data-role-nav="student,college_admin,platform_admin" type="button" title="Profile, privacy controls &amp; data export">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
           <span>Privacy &amp; Settings</span>
+        </button>
+        <button id="nav-college-admin" class="nav-item hidden" data-view="college-admin" type="button" title="Manage announcements, events, moderation &amp; campus profile">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01"/></svg>
+          <span>College Admin</span>
+        </button>
+        <button id="nav-platform-admin" class="nav-item hidden" data-view="platform-admin" type="button" title="Review college onboarding applications &amp; platform governance">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span>Platform Admin</span>
         </button>
       </nav>
 
       <div class="sidebar-footer">
         <div id="sidebar-campus-card" class="campus-side-card">
-          <strong id="sidebar-campus-name">Your Campus Space</strong>
-          <span id="sidebar-role-label">Student</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <img id="sidebar-campus-logo" src="" alt="" class="sidebar-campus-logo hidden" />
+            <div>
+              <strong id="sidebar-campus-name">Your Campus Space</strong>
+              <span id="sidebar-role-label">Student</span>
+            </div>
+          </div>
         </div>
+        <button id="sidebar-landing-btn" class="btn btn-outline btn-sm btn-full" type="button">MindSpace Overview (/)</button>
         <button id="logout-btn" class="btn btn-ghost btn-full" type="button">Sign Out</button>
       </div>
     </aside>
@@ -645,6 +873,18 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
           <button id="preview-banner-signin" class="btn btn-primary btn-sm" type="button">Sign In</button>
         </div>
 
+        <div id="demo-explorer-banner" class="demo-explorer-bar hidden" role="status">
+          <div>
+            <span class="badge badge-terra">DEMO MODE</span>
+            <strong id="demo-explorer-title" style="margin-left:6px;">Exploring Demo College</strong>
+            <span id="demo-explorer-sub" class="muted" style="margin-left:6px; font-size:0.86rem;">Fictional sample community while your real request is pending.</span>
+          </div>
+          <div class="action-group">
+            <button id="demo-explorer-enter-real" class="btn btn-primary btn-sm hidden" type="button">Enter My College &rarr;</button>
+            <button id="demo-explorer-exit" class="btn btn-outline btn-sm" type="button">Return to Pending Screen</button>
+          </div>
+        </div>
+
         <!-- Distress Support Nudge Banner (shown gently when needed) -->
         <div id="helpline-nudge" class="nudge-banner hidden" role="region" aria-label="Support resources">
           <div>
@@ -681,65 +921,140 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
         <!-- VIEW: CAMPUS WELLNESS INSIGHTS -->
         <section id="view-insights" class="view hidden"></section>
 
+        <!-- VIEW: ANNOUNCEMENTS -->
+        <section id="view-announcements" class="view hidden"></section>
+
+        <!-- VIEW: FEEDBACK & SUGGESTIONS -->
+        <section id="view-feedback" class="view hidden"></section>
+
         <!-- VIEW: PRIVACY & SETTINGS -->
         <section id="view-settings" class="view hidden"></section>
+
+        <!-- VIEW: COLLEGE ADMIN CONSOLE -->
+        <section id="view-college-admin" class="view hidden"></section>
+
+        <!-- VIEW: PLATFORM ADMIN CONSOLE -->
+        <section id="view-platform-admin" class="view hidden"></section>
+
+        <!-- VIEW: PENDING APPROVAL SANCTUARY -->
+        <section id="view-pending-approval" class="view hidden"></section>
       </main>
     </div>
   </div>
 
-  <!-- ONBOARDING MODAL -->
+  <!-- ONBOARDING MODAL (Visual Guided Welcome) -->
   <div id="onboarding-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="onb-title">
-    <div class="modal-card modal-lg">
-      <span class="eyebrow">Welcome to MindSpace</span>
-      <h2 id="onb-title">Set up your comfort &amp; privacy preferences</h2>
-      <p class="muted">You choose what to share and what stays completely private. We never ask for unnecessary personal details.</p>
-
-      <div class="privacy-explainer-grid">
-        <div class="exp-box">
-          <strong>Public Campus Community</strong>
-          <span>Uses your chosen display name or nickname across campus posts &amp; circles.</span>
+    <div class="modal-card modal-lg onb-visual-modal">
+      <div class="onb-hero-header">
+        <div class="onb-hero-copy">
+          <span class="eyebrow eyebrow-sage">Welcome to Your Quiet Corner</span>
+          <h2 id="onb-title">Make MindSpace feel like home.</h2>
+          <p class="muted" style="margin:0;">Pick a friendly campus nickname, your interests, and comfort settings—nothing personal is ever shared without your say-so.</p>
         </div>
-        <div class="exp-box">
-          <strong>Private Reflections</strong>
-          <span>Scoped strictly to your account. Never visible to peers, admins, or profiles.</span>
-        </div>
-        <div class="exp-box accent">
-          <strong>Anonymous Space</strong>
-          <span>Stored separately with rotating aliases. Automated safety moderation still applies.</span>
+        <div class="onb-hero-art" aria-hidden="true">
+          <svg width="118" height="96" viewBox="0 0 118 96" fill="none">
+            <ellipse cx="59" cy="50" rx="52" ry="40" fill="#FBF4E2"/>
+            <path d="M24 80V44C24 24 40 12 59 12C78 12 94 24 94 44V80" fill="#FFFFFF" fill-opacity="0.7" stroke="#D98B70" stroke-width="2" stroke-dasharray="5 4"/>
+            <circle cx="59" cy="44" r="14" fill="#F3D6C3" stroke="#3D302A" stroke-width="1.8"/>
+            <path d="M45 43C45 33 52 27 60 28C67 29 73 35 72 44C66 38 56 37 45 43Z" fill="#55463F"/>
+            <path d="M53 45c1.5 1.2 2.8 1.2 4 0M62 45c1.5 1.2 2.8 1.2 4 0" stroke="#3D302A" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M55 51c2.5 2 5.5 2 8 0" stroke="#94442C" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M38 78C40 62 48 56 59 56C70 56 78 62 80 78H38Z" fill="#D98B70" stroke="#3D302A" stroke-width="1.8"/>
+            <path d="M88 18L90 23L95 25L90 27L88 32L86 27L81 25L86 23Z" fill="#E7C98E" class="svg-twinkle"/>
+            <path d="M25 22L26.5 25.5L30 27L26.5 28.5L25 32L23.5 28.5L20 27L23.5 25.5Z" fill="#A9B9A3" class="svg-twinkle-delay"/>
+          </svg>
         </div>
       </div>
 
-      <form id="onboarding-form" class="stack">
-        <div class="field">
-          <label for="onb-display">Choose your Display Name / Nickname</label>
-          <input id="onb-display" type="text" required maxlength="32" />
+      <div class="onb-spaces-grid">
+        <div class="onb-space-card tone-sage">
+          <span class="onb-space-ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3F573A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <div>
+            <strong>Campus Community</strong>
+            <span>Nickname inside your college</span>
+          </div>
+        </div>
+        <div class="onb-space-card tone-lavender">
+          <span class="onb-space-ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5D4776" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </span>
+          <div>
+            <strong>Private Journal</strong>
+            <span>Locked solely to your account</span>
+          </div>
+        </div>
+        <div class="onb-space-card tone-rose">
+          <span class="onb-space-ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8F4F48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </span>
+          <div>
+            <strong>Anonymous Lounge</strong>
+            <span>Fresh rotating aliases only</span>
+          </div>
+        </div>
+      </div>
+
+      <form id="onboarding-form" class="stack" style="gap:14px;">
+        <div class="field onb-card-field">
+          <label for="onb-display">1. Your Campus Display Nickname</label>
+          <input id="onb-display" type="text" required maxlength="32" placeholder="e.g., QuietCedar_01" />
+          <span class="tiny-note" style="margin-top:2px;">You can change this anytime in Privacy &amp; Settings.</span>
+        </div>
+
+        <div class="field onb-card-field">
+          <label>2. Pick topics that help you feel at home <span class="muted" style="font-weight:400;">(optional)</span></label>
+          <div id="onb-interests" class="chip-select onb-interest-grid"></div>
         </div>
 
         <div class="field">
-          <label>Select a few interests (helps suggest relevant circles &amp; buddies)</label>
-          <div id="onb-interests" class="chip-select"></div>
+          <label>3. Comfort &amp; Privacy Controls</label>
+          <div class="onb-switch-list">
+            <label class="onb-switch-card">
+              <div class="onb-switch-copy">
+                <strong>Use nickname publicly</strong>
+                <span>Keep conversations gentle across Campus Community</span>
+              </div>
+              <span class="onb-switch-ctrl">
+                <input id="onb-nickname" type="checkbox" checked />
+                <span class="onb-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <label class="onb-switch-card">
+              <div class="onb-switch-copy">
+                <strong>Private reflections &amp; moods</strong>
+                <span>Never visible to peers, college admins, or profiles</span>
+              </div>
+              <span class="onb-switch-ctrl">
+                <input id="onb-private" type="checkbox" checked />
+                <span class="onb-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <label class="onb-switch-card">
+              <div class="onb-switch-copy">
+                <strong>Optional daily mood check-in</strong>
+                <span>Personalizes your dashboard—always skippable</span>
+              </div>
+              <span class="onb-switch-ctrl">
+                <input id="onb-popup" type="checkbox" checked />
+                <span class="onb-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <label class="onb-switch-card consent-highlight">
+              <div class="onb-switch-copy">
+                <strong>Respectful Peer Promise</strong>
+                <span>MindSpace is supportive peer space (non-clinical) built around kindness</span>
+              </div>
+              <span class="onb-switch-ctrl">
+                <input id="onb-consent" type="checkbox" checked required />
+                <span class="onb-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
         </div>
 
-        <div class="toggle-list">
-          <label class="toggle-row">
-            <input id="onb-nickname" type="checkbox" checked />
-            <span>Use nickname mode publicly in Campus Community</span>
-          </label>
-          <label class="toggle-row">
-            <input id="onb-private" type="checkbox" checked />
-            <span>Keep all reflections &amp; mood check-ins private by default</span>
-          </label>
-          <label class="toggle-row">
-            <input id="onb-popup" type="checkbox" checked />
-            <span>Show the optional "How are you feeling today?" check-in when I open MindSpace</span>
-          </label>
-          <label class="toggle-row consent-row">
-            <input id="onb-consent" type="checkbox" checked required />
-            <span>I understand MindSpace is a peer &amp; reflection community (not medical diagnosis) and agree to keep interactions respectful and anti-bullying.</span>
-          </label>
-        </div>
-
-        <button class="btn btn-primary btn-full" type="submit">Save &amp; Enter MindSpace</button>
+        <button class="btn btn-primary btn-lg btn-full" type="submit">Save &amp; Enter MindSpace &rarr;</button>
       </form>
     </div>
   </div>
@@ -815,11 +1130,15 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
       </div>
       <form id="edit-post-form" class="stack" style="margin-top:12px;">
         <div id="edit-title-wrap" class="field">
-          <label for="edit-title-input">Title</label>
+          <label id="edit-title-label" for="edit-title-input">Title</label>
           <input id="edit-title-input" type="text" maxlength="120" />
         </div>
+        <div id="edit-extra-wrap" class="field hidden">
+          <label id="edit-extra-label" for="edit-extra-input">Schedule / Details</label>
+          <input id="edit-extra-input" type="text" maxlength="100" />
+        </div>
         <div class="field">
-          <label for="edit-body-input">Message</label>
+          <label id="edit-body-label" for="edit-body-input">Message</label>
           <textarea id="edit-body-input" required maxlength="900"></textarea>
         </div>
         <div class="modal-actions">
@@ -853,6 +1172,135 @@ check_progress(["Loops", "Functions", "Arrays & Lists"])</pre>
     </div>
   </div>
 
-  <script src="/app.js"></script>
+  <!-- AI SAFETY SHIELD MODAL -->
+  <div id="shield-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shield-modal-title">
+    <div class="modal-card modal-card-shield">
+      <div class="modal-head">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="shield-emblem" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </div>
+          <div>
+            <span class="eyebrow">AI Safety Shield</span>
+            <h2 id="shield-modal-title" style="margin-top:2px;">Paused before posting</h2>
+          </div>
+        </div>
+        <button id="shield-close-x" class="icon-btn" type="button" aria-label="Close notice">&times;</button>
+      </div>
+      <div style="margin-top:10px;">
+        <span id="shield-category-badge" class="badge badge-warn">Explicit or Objectionable Language</span>
+      </div>
+      <p id="shield-modal-msg" class="muted" style="margin-top:10px; line-height:1.6;">
+        Shared campus spaces keep conversations respectful and safe by blocking explicit, abusive, or harassing language across posts, comments, circles, and buddies.
+      </p>
+      <div class="info-pill-box" style="margin-top:12px;">
+        <strong>Need space for completely private, unfiltered thoughts?</strong><br />
+        <span>Your <strong>Private Reflection</strong> journal stays strictly private to your account and permits expressive journaling without shared community filters.</span>
+      </div>
+      <div class="modal-actions" style="margin-top:16px;">
+        <button id="shield-reflect-btn" class="btn btn-soft hidden" type="button">Move to Private Reflection &rarr;</button>
+        <button id="shield-edit-btn" class="btn btn-primary" type="button">Edit My Message</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN DELETE WITH REQUIRED REASON MODAL -->
+  <div id="admin-delete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-delete-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span id="admin-delete-eyebrow" class="eyebrow">Administrator Moderation</span>
+          <h2 id="admin-delete-title">Delete item with public reason</h2>
+        </div>
+        <button id="admin-delete-close-x" class="icon-btn" type="button" aria-label="Close delete modal">&times;</button>
+      </div>
+      <p id="admin-delete-desc" class="muted" style="margin-top:6px;">
+        Removing this item hides its text for everyone and shows <strong>&ldquo;Deleted by Admin&rdquo;</strong> along with your selected reason.
+      </p>
+      <div style="margin-top:12px;">
+        <label class="tiny-note" style="font-weight:700; display:block; margin-bottom:6px;">Quick Violation Presets</label>
+        <div id="admin-delete-chips" class="chip-select"></div>
+      </div>
+      <div class="field" style="margin-top:12px;">
+        <label for="admin-delete-reason">Deletion Reason (required — visible to all students)</label>
+        <textarea id="admin-delete-reason" rows="2" maxlength="220" placeholder="Select a preset above or explain clearly why this was removed..." required></textarea>
+      </div>
+      <div id="admin-delete-error" class="inline-error hidden"></div>
+      <div class="modal-actions">
+        <button id="admin-delete-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+        <button id="admin-delete-confirm-btn" class="btn btn-danger-fill" type="button">Delete &amp; Post Reason</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASSWORD VERIFICATION MODAL FOR SENSITIVE ACTIONS (EXPORT / DELETE ACCOUNT) -->
+  <div id="password-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pwd-confirm-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span id="pwd-confirm-eyebrow" class="eyebrow">Security Verification</span>
+          <h2 id="pwd-confirm-title">Confirm your password</h2>
+        </div>
+        <button id="pwd-confirm-close-x" class="icon-btn" type="button" aria-label="Close security modal">&times;</button>
+      </div>
+      <div id="pwd-confirm-desc" class="info-pill-box" style="margin-top:10px;"></div>
+      <form id="pwd-confirm-form" class="stack" style="margin-top:12px;">
+        <div id="pwd-confirm-input-wrap" class="field">
+          <label for="pwd-confirm-input">Current Password</label>
+          <div class="password-wrap">
+            <input id="pwd-confirm-input" type="password" autocomplete="current-password" placeholder="Enter your current password" />
+            <button id="toggle-pwd-confirm" class="pwd-eye-btn" type="button" aria-label="Show password"></button>
+          </div>
+        </div>
+        <label id="pwd-confirm-final-wrap" class="check-row hidden" style="margin-top:4px;">
+          <input id="pwd-confirm-final-check" type="checkbox" />
+          <span>I understand that deleting my account permanently removes my profile, sessions, check-ins, and reflections and cannot be undone.</span>
+        </label>
+        <div id="pwd-confirm-error" class="inline-error hidden"></div>
+        <div class="modal-actions">
+          <button id="pwd-confirm-cancel-btn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="pwd-confirm-submit-btn" class="btn btn-primary" type="submit">Verify &amp; Continue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- FULL ANNOUNCEMENT DETAIL MODAL -->
+  <div id="announcement-detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ann-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div id="ann-modal-badges" class="action-group" style="margin-bottom:6px;"></div>
+          <h2 id="ann-modal-title">Announcement</h2>
+        </div>
+        <button id="ann-modal-close-x" class="icon-btn" type="button" aria-label="Close announcement">&times;</button>
+      </div>
+      <p id="ann-modal-meta" class="tiny-note" style="margin-top:6px;"></p>
+      <div id="ann-modal-body" style="margin-top:12px; line-height:1.65; white-space:pre-wrap;"></div>
+      <div class="modal-actions" style="margin-top:16px;">
+        <button id="ann-modal-close-btn" class="btn btn-primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APPROVAL WELCOME MODAL -->
+  <div id="approval-welcome-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-modal-title">
+    <div class="modal-card welcome-modal-card">
+      <div class="welcome-crest" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      </div>
+      <span id="welcome-modal-eyebrow" class="eyebrow eyebrow-sage">Campus Access Approved</span>
+      <h2 id="welcome-modal-title" style="margin-top:6px;">You're officially in!</h2>
+      <p id="welcome-modal-desc" class="muted" style="margin-top:8px; line-height:1.6;">
+        Your college has approved your request. Welcome to your campus community!
+      </p>
+      <div class="modal-actions" style="margin-top:18px; justify-content:center;">
+        <button id="welcome-modal-dismiss" class="btn btn-ghost" type="button">Stay Here</button>
+        <button id="welcome-modal-enter" class="btn btn-primary" type="button">Enter My College &rarr;</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js?v=20261130"></script>
 </body>
 </html>
