@@ -1341,7 +1341,13 @@ class MindSpaceHandler(SimpleHTTPRequestHandler):
         conn.commit()
         conn.close()
 
-        delivery = self._send_otp_email_if_configured(row["email"], row["username"], otp)
+        delivery = self._send_otp_email_if_configured(row["email"], row["username"], otp, purpose="reset your MindSpace password")
+        if delivery["delivery"] in ("not_configured", "failed"):
+            self._send_json(
+                {"error": delivery.get("error") or "Unable to send password reset code right now.", "code": "email_delivery_unavailable"},
+                status=HTTPStatus.SERVICE_UNAVAILABLE,
+            )
+            return
         payload: dict[str, Any] = {
             "ok": True,
             "masked_email": self._mask_email(row["email"]),
